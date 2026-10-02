@@ -1,33 +1,54 @@
-name: Build Docker image
+name: Docker image release gate (build only)
 
 on:
-  push:
-    branches: ["**"]
-    tags: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build:
+  tests:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+    timeout-minutes: 20
+
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          cache-python: true
+          version: "0.12.19"
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Compile Python sources
+        run: uv run --frozen python -m compileall -q app.py sim scripts
+
+      - name: Run unit and website smoke tests
+        run: uv run --frozen python -m unittest discover -s tests -v
+
+      - name: Build the simulator package
+        run: uv build --no-build-isolation
+
+  image:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push image (tagged with commit SHA)
-        uses: docker/build-push-action@v6
+      - name: Build image without publishing
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
-          push: true
-          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          push: false
+          tags: clc-sim:${{ github.sha }}

@@ -1,4 +1,5 @@
-streamlit
-pandas
-numpy
-pillow
+# Compatibility path for pip users. The reproducible install is `uv sync --locked`.
+numpy>=2.1,<3
+pandas>=2.2,<4
+pillow>=11,<13
+streamlit>=1.53,<2

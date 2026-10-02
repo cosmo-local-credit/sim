@@ -1,0 +1,99 @@
+{
+  "schema_version": "clc.validation-status.v1",
+  "record_id": "validation-status-2026-09-27",
+  "as_of": "2026-09-27",
+  "canonical": {
+    "profile_id": "sarafu-engine-validation-full-v1",
+    "status": "stale",
+    "evidence_label": "validation result",
+    "paper_eligible": false,
+    "reason_codes": [
+      "historical_model_commit_unknown",
+      "historical_dirty_state_unknown",
+      "historical_dependency_lock_hash_unknown",
+      "historical_calibration_hash_unknown",
+      "historical_resolved_config_missing",
+      "historical_seed_set_incomplete",
+      "historical_schema_versions_missing",
+      "historical_run_artifact_hashes_missing",
+      "model_changed_after_historical_artifact",
+      "diagnostic_count_conflict"
+    ]
+  },
+  "audit_snapshot": {
+    "repository_base_commit": "856ae4f936b96a4a6e880749db3767d87d7500f1",
+    "repository_worktree": "intentionally_dirty",
+    "source_references": {
+      "path": "docs/provenance/source_references.json",
+      "schema_version": "clc.source-references.v1",
+      "sha256": "5261b52a667045a9dc4657ddece1709cc11b3eb27d5e99af53f73857eaf7dc7a"
+    },
+    "dependency_lock": {
+      "path": "uv.lock",
+      "sha256": "c16c5d4ed65726fc27e99bfe8ed254a119ae1ad4e2201206b41f222ef616109f"
+    },
+    "calibration": {
+      "path": "analysis/sarafu_calibration",
+      "scope": "sorted *.csv files",
+      "file_count": 29,
+      "manifest_algorithm": "sha256 of concatenated '<file_sha256>  <basename>\\n' lines sorted by basename",
+      "manifest_sha256": "bda26aee22e771ae079071a1bc1b72406eb83ad433d2a44bd30b7e6c0f595364",
+      "claim_boundary": "Bundled aggregate/anonymized public input; automated privacy verification and private-source reproducibility are not yet complete."
+    }
+  },
+  "historical_evidence": [
+    {
+      "evidence_id": "engine-validation-summary-2026-05-historical",
+      "artifact": "analysis/monte_carlo/engine_validation/engine_validation_summary.csv",
+      "artifact_sha256": "5ae98b3e320f6699f13a8c36025c17e18b501271bcf1be29f4bc9928111b1437",
+      "first_repository_commit_containing_artifact": "08e5c6ff7c0f2d78f12a6e20597a8b365dd74179",
+      "provenance_status": "historical_unverified",
+      "reported_result": {
+        "scenario": "sarafu_engine_validation",
+        "runs": 100,
+        "ticks": 260,
+        "status": "pass",
+        "binding_pass_count": 32,
+        "binding_review_count": 0,
+        "binding_fail_count": 0,
+        "reported_diagnostic_count": 26
+      },
+      "known_run_parameters": {
+        "base_seed": 1,
+        "ordinary_own_voucher_stable_borrowing_probability": 0.7
+      },
+      "model_commit": null,
+      "dirty_state": null,
+      "dependency_lock_sha256": null,
+      "calibration_manifest_sha256": null,
+      "resolved_config": null,
+      "complete_seed_set": null,
+      "run_accounting": null,
+      "schema_versions": null,
+      "artifact_hashes": null
+    },
+    {
+      "evidence_id": "specialist-plan-22-diagnostics-claim",
+      "artifact": "docs/regenbond_model_review_plan.md",
+      "provenance_status": "historical_unverified",
+      "reported_result": {
+        "binding_pass_count": 32,
+        "binding_review_count": 0,
+        "binding_fail_count": 0,
+        "reported_diagnostic_count": 22
+      },
+      "reconciliation": "No separate artifact supports 22; the conflicting prose is superseded by this record and does not establish a current pass."
+    }
+  ],
+  "replacement_requirements": [
+    "exact model commit and dirty state",
+    "dependency-lock hash",
+    "calibration identity and hash",
+    "fully resolved configuration",
+    "profile ID",
+    "base seed and derived seed set",
+    "requested, completed, failed, retried, timed-out, and excluded run counts",
+    "artifact and schema versions",
+    "hashes for retained run and summary artifacts"
+  ]
+}

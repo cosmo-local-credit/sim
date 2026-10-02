@@ -48,18 +48,79 @@ cd sim
 ```
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run app.py
+uv sync --locked
+uv run --frozen streamlit run app.py
 ```
+
+The repository pins Python 3.12 and uv 0.12.19; `uv.lock` is the canonical
+dependency resolution. `requirements.txt` remains as a bounded compatibility
+path for hosts that only support pip.
+
+Run the complete local suite, including a headless render of all Streamlit
+tabs, with:
+
+```bash
+uv run --frozen python -m unittest discover -s tests -v
+```
+
+Build and run the standalone website container with:
+
+```bash
+docker build -t clc-sim:local .
+docker run --rm -p 8501:8501 clc-sim:local
+```
+
+The image contains the complete public Sarafu calibration input and the small
+set of precomputed tables/figures shown on the default tab. Generated run
+outputs are intentionally excluded from the image. Mount the individual
+`/app/analysis/runtime/monte_carlo` and
+`/app/analysis/runtime/sarafu_calibrated` output
+directories if results must survive container replacement; do not mount an
+empty volume over `/app/analysis`, because that would hide the bundled
+calibration input.
+
+The container keeps application source and calibration inputs read-only for
+its non-root user, restricts UI-selected output paths to
+`/app/analysis/runtime`, and caps UI requests at
+20 runs and 520 ticks. Override `CLC_SIM_MAX_RUNS` or `CLC_SIM_MAX_TICKS` only
+for a controlled research deployment. The runners are synchronous and
+compute-intensive, so place authentication and request controls in front of
+the app before exposing it publicly.
+
+The website is responsive for phone browsers as well as desktop use. On a
+phone, the simulation controls are available through the sidebar button, the
+long workflow tab row scrolls horizontally, wide tables and the swap graph
+scroll inside their own containers, and primary controls use 44-pixel touch
+targets. The Phase 0 browser audit covers 360x800, 390x844, and 430x932 in
+`docs/provenance/mobile_web_audit.json`.
+
+The Python wheel contains the reusable `sim` engine package. The repository
+and container—not the wheel—are the complete website distribution because the
+UI, runners, and calibration bundle are repo-level assets.
+
+## Experimental CLC-Bench treatment contract
+
+The standalone site includes a **Research Treatments** tab with four presets: one global pool, centrally controlled specialist pools, independent unrouted pools, and independent routed pools. It shows controller ownership, venue topology, information boundaries, and routing and lets users download the resolved profile. These presets are `proposed_research`, not deployed behavior or validated outcomes.
+
+The same registry is exposed through an experimental JSON v0 CLI:
+
+```bash
+uv run --frozen clc-sim capabilities
+uv run --frozen clc-sim profiles
+uv run --frozen clc-sim profiles cpp_federated_routed_v1
+uv run --frozen clc-sim benchmark-run --request request.json --output result.json
+```
+
+`benchmark-run` accepts `clcbench.sim-request/v1` and returns `clc-sim.result/v0` with policy authority, pool exposure, commitment credit, route use, inventory, settlement, loss, objective outcomes, and a canonical artifact hash. Every pool profile uses the same treatment engine; only declared topology, controller authority, information scope, and routing differ.
+
+This contract is limited to deterministic treatment conformance. It does not yet provide the general simulator reset/step/checkpoint/replay v1 candidate tracked in `PLAN.md`. Because this repository is GPL-3.0-only, CLC-Bench calls the CLI out of process and imports no simulator modules.
 
 
 
 Enable debug inventory logs:
 
 ```bash
-streamlit run app.py --logger.level=debug
+uv run --frozen streamlit run app.py --logger.level=debug
 ```
 
 ---
@@ -116,10 +177,16 @@ tail -f analysis/monte_carlo/validation-full.log
 The full runbook, including `tmux`, `tail -f`, and expected output files, is in
 `docs/regenbond_remote_batches.md`.
 
-The publication-facing aggregate artifacts for the Regenerative Bonds paper are
-tracked under `analysis/monte_carlo/bond_issuer_frontier_publication_v2/`. That
-directory includes the reported frontier summary, selected figures, checksums,
-and a reproduction README for the public `cosmo-local-credit/sim` repository.
+The frozen historical aggregate artifacts previously used for the Regenerative
+Bonds paper are tracked under
+`analysis/monte_carlo/bond_issuer_frontier_publication_v2/` as profile
+`bond-issuer-frontier-publication-v2-historical`. That directory includes the
+reported frontier summary, selected figures, checksums, and its original
+reproduction README. Its file checksums verify, but its model commit, dirty
+state, lock hash, calibration hash, and complete resolved configuration were
+not recorded. It is therefore `historical_unverified`, not current or
+paper-canonical. See `docs/provenance/` for the canonical validation and
+profile status.
 
 Use `--scenario all` for the older baseline, regenerative-bond, and stress-test
 suite. For longer runs, `--analysis-stride N` records expensive paper
@@ -137,11 +204,21 @@ above scheduled service is candidate issuer operating and risk headroom, not
 proven net profit until explicit issuer costs and first-loss capital are
 modeled.
 
-The paper-facing no-bond validation gate is `sarafu_engine_validation` with
-100 runs over 260 weekly ticks. The previous full gate passed before the
-2026-05-25 Kenya community-pool calibration and private-wallet routing update.
-After this update, rerun `validation-full` before citing full validation
-statistics; use `validation-smoke` only as a fast sanity check.
+The full no-bond validation profile is
+`sarafu-engine-validation-full-v1`: `sarafu_engine_validation` with 100 runs
+over 260 weekly ticks. The tracked historical summary reports a pass with 32
+binding pass rows and 26 diagnostic rows, while the specialist review plan
+previously claimed 22 diagnostics. Because the run does not record the exact
+model commit and dirty state, lock/calibration hashes, resolved configuration,
+complete seed set, schema versions, or underlying artifact hashes, the
+canonical status is `stale` and the historical result is
+`historical_unverified`. Rerun `validation-full` with complete provenance
+before citing full validation statistics; use `validation-smoke` only as a
+software sanity check. New validation invocations automatically write
+`run_manifest.json` with the resolved engine configuration, exact derived
+seeds, repository dirty-state fingerprints, lock/source/calibration hashes,
+run accounting, schema versions, and artifact hashes. That output never
+promotes the tracked canonical status without deliberate review.
 
 Frontier runs also enable a producer debt contract cash-service layer. Producer
 borrowing still starts as own-voucher-in/stable-out through an eligible lender
@@ -199,13 +276,16 @@ voucher-to-voucher source use falls in the 91-day post-borrow window, while
 target-side voucher demand rises. That means the empirically supported near-term
 frontier channel is stronger visible-voucher stable purchase demand, not an
 extra uncalibrated producer voucher-source boost. Producer-voucher overlap uses
-the empirical aggregate pool-overlap distribution. The `frontier-publication`
-job is the paper-facing expansion of the earlier focused `frontier-pilot`
-setup: it uses `current` and `connected_2x`, 13 coupon targets from `0%` to
-`12%`, 10 positive principal ratios from `0.05` to `0.50`, and built-in
-matched no-bond baselines. Earlier focused-pilot pass counts should be treated
-as historical pilot evidence until the expanded grid has been reviewed under
-the current calibration and private-wallet routing rules.
+the empirical aggregate pool-overlap distribution. The planned
+`frontier-publication` job is profile
+`bond-issuer-frontier-expanded-grid-v1`, a current-scale-only expansion of the
+focused `bond-issuer-frontier-focused-pilot-v1`: 13 coupon targets from `0%`
+to `12%`, 10 positive principal ratios from `0.05` to `0.50`, and one built-in
+matched no-bond baseline. It is distinct from the frozen historical v2 grid,
+and no frontier profile is currently paper-canonical. Earlier focused-pilot
+pass counts remain historical pilot evidence until the expanded grid is run
+with complete provenance and reviewed under the current calibration and
+private-wallet routing rules.
 
 The Streamlit app includes a **RegenBond MC** tab that runs this same script as
 a subprocess and displays the exact CLI-equivalent command. For identical

@@ -1,0 +1,222 @@
+{
+  "schema_version": "clc.source-references.v1",
+  "record_id": "source-references-2026-09-27",
+  "as_of": "2026-09-27",
+  "authority_rule": "Commits and releases are authoritative; local branch names and uncommitted sibling changes are not provenance pins.",
+  "references": [
+    {
+      "reference_id": "protocol-deployed-gnosis-v1.0.0",
+      "authority": "deployed_contract_implementation_semantics",
+      "repository": "https://github.com/cosmo-local-credit/protocol.git",
+      "release": "v1.0.0",
+      "commit": "94e52d06d848e328fecd0999e7d28460381469db",
+      "source_path": "README.md",
+      "source_path_clean_at_audit": true,
+      "deployment": {
+        "network": "Gnosis Mainnet",
+        "chain_id": 100,
+        "deployer": "0x33a573149db22e759fb9a38bcc461c12855c2645",
+        "address_role": "implementation_or_plain_contract",
+        "coordinates_verified_via": "https://gnosis.blockscout.com/api/v2",
+        "coordinates_verified_at": "2026-09-27",
+        "contracts": [
+          {
+            "name": "Calibur",
+            "address": "0x48A910C8e9FF0b14051b78d0c96dB069E57f0729",
+            "creation_block": 47786437,
+            "creation_transaction": "0xe4d02046211b623f7f5ef56663c3a02e315956fa43a6a2ad3eb9d3036b130920"
+          },
+          {
+            "name": "ERC1967Factory",
+            "address": "0xB286994c648F98fD3a3BA6C43934828a5b88162b",
+            "creation_block": 47787156,
+            "creation_transaction": "0xde593f92b276e0595ed014c07878eee33870ce2d9405dfa9b7231b68c321d6de"
+          },
+          {
+            "name": "AccountsIndex",
+            "address": "0x3cA9AB9b8628b43f1A1c53f29e969BA84Ef88BeE",
+            "creation_block": 47787157,
+            "creation_transaction": "0xc7afa90a91388038f77121bd7beb447eee2659bcc85ac6140373268c178ae96a"
+          },
+          {
+            "name": "CAT",
+            "address": "0xA12148B6eeb347298F17eCC5AC0377592850202E",
+            "creation_block": 47787158,
+            "creation_transaction": "0xbd8bfcc9fe5ae0fb728e8e19e7f1310a8b6a9dcdb3fcf6d6f094b09dae4ba932"
+          },
+          {
+            "name": "ContractRegistry",
+            "address": "0x273B65EA845E2832f41d8d4366E6Cc3a9Fc67186",
+            "creation_block": 47787159,
+            "creation_transaction": "0xcf560a1c6189456aa7244de091825bdaa4757204796a1eb94b301d1dc09ceac7"
+          },
+          {
+            "name": "EthFaucet",
+            "address": "0x3dF58d637f03CD5174c5533FB89cb9B6fd855Ad3",
+            "creation_block": 47787160,
+            "creation_transaction": "0x2f06f06ffe22296b4a08f606acbd2506d0ba10581764e0d7d73548fb75c0eb42"
+          },
+          {
+            "name": "FeePolicy",
+            "address": "0x1b97FfFAF2D2e16C8F7de6826F4F658dc898E5b6",
+            "creation_block": 47787161,
+            "creation_transaction": "0xfbe6bb2db20f53221ce08e2816ac4f92264e4211245c369e11ad5425723e1cc3"
+          },
+          {
+            "name": "GiftableToken",
+            "address": "0x34445d13F112A11f72C1d353a7dcdc407F3df2d8",
+            "creation_block": 47787162,
+            "creation_transaction": "0xe94985de6b02a2ac79e03773f9f81f13142e9661baafa87c8c58915b2c2e6520"
+          },
+          {
+            "name": "Limiter",
+            "address": "0x258AAd6c933F70D7F071E112800a41Fb60434048",
+            "creation_block": 47787163,
+            "creation_transaction": "0xe572fa4aa8edb91bb73bea23fe3df76d38f13019fcf4d9b921bb493293716b5c"
+          },
+          {
+            "name": "OracleQuoter",
+            "address": "0x3334fd1eA4c7e4dCA51f5E62EE3F5f7Dcbd098BA",
+            "creation_block": 47787164,
+            "creation_transaction": "0x03a5071bbce6e422f952e680424c4384ea7ebde0643146525d7416146d25b144"
+          },
+          {
+            "name": "PeriodSimple",
+            "address": "0x8608051473603279EE982E87f765A78d3D080b00",
+            "creation_block": 47787165,
+            "creation_transaction": "0x7f74f05a9862f0875bac036c3c756c26b9fa99db70515d2a758bc6ef4412c4f2"
+          },
+          {
+            "name": "ProtocolFeeController",
+            "address": "0x302E6d520e7D7AeFceA4813e456234B5daA23B4d",
+            "creation_block": 47787166,
+            "creation_transaction": "0x5a956cb29e7f275ca06ba792461c28c1d713abc61c43bff5255c2c3f2935f384"
+          },
+          {
+            "name": "RelativeQuoter",
+            "address": "0x0B0986c0E580377389337C453Cc65A3933511165",
+            "creation_block": 47787167,
+            "creation_transaction": "0xa7771057f565f94c05aba0eefa2e7548ba77f5bd4c3c1c22b029968503390f86"
+          },
+          {
+            "name": "Splitter",
+            "address": "0x3b1F9bCC82f2dA5607dcDFCb21E47Cf64Ee54274",
+            "creation_block": 47787168,
+            "creation_transaction": "0x33bec6c3cfd2b090f56a568bffb841edac8ba126769852a7fee42c4c27b87da7"
+          },
+          {
+            "name": "SwapPool",
+            "address": "0x9e694D342Cab02e295262B2290b0E64A0334160D",
+            "creation_block": 47787169,
+            "creation_transaction": "0xd2ba9a4f70b3229ec218f0efd202fbc6c5f4156f9d0dce976e1446b7f9cd76ea"
+          },
+          {
+            "name": "TokenUniqueSymbolIndex",
+            "address": "0x0CEB18BA6562D3227717D98c044A5849bE8362EF",
+            "creation_block": 47787170,
+            "creation_transaction": "0x779087cfc36bad443f05f9ea41bfee14463f9ab9f7882800addaae84916634f5"
+          },
+          {
+            "name": "DecimalQuoter",
+            "address": "0x336f493d5472FD59e9E05128804E2D05Be89c4B7",
+            "creation_block": 47787171,
+            "creation_transaction": "0xac4d28f5d64a2cb99c678c2a1946fecc82016124633f5451eb854f4f0bcd5df4"
+          },
+          {
+            "name": "SwapRouter",
+            "address": "0x16e3F29dDe22eF75C081A764C4d200Cd48647bcC",
+            "creation_block": 47787172,
+            "creation_transaction": "0x9a4edc44cb602972d937787f9114a6afddca34e3d5a3fe983395d52420a29d53"
+          },
+          {
+            "name": "RescueVault",
+            "address": "0x3E5D8d8f63c57EA5DD62cF5aeC7212C50bDA69EF",
+            "creation_block": 47787173,
+            "creation_transaction": "0xd9c0423b1509c63cb4ccaa782e16d5fb664cb8bad1c7c36104cb30877d608698"
+          }
+        ]
+      },
+      "claim_boundary": "These are the v1.0.0 implementation/plain-contract deployments documented by protocol. They do not identify every configured proxy, registry entry, upgrade, or live service dependency."
+    },
+    {
+      "reference_id": "protocol-current-v1.1.0",
+      "authority": "current_protocol_source_and_tests",
+      "repository": "https://github.com/cosmo-local-credit/protocol.git",
+      "release": "v1.1.0",
+      "commit": "ce090fd3d5a7493c726fb939da39af15ef1c9d7c",
+      "commit_time": "2026-09-08T12:52:34+03:00",
+      "local_relevant_paths_clean_at_audit": true
+    },
+    {
+      "reference_id": "clc-core-current-2026-09-21",
+      "authority": "current_service_and_api_behavior",
+      "repository": "https://github.com/cosmo-local-credit/clc-core",
+      "commit": "9d74ee917263455beb3d80a05bbdc0290e6669bd",
+      "commit_time": "2026-09-21T14:23:05+03:00",
+      "local_relevant_paths_clean_at_audit": true
+    },
+    {
+      "reference_id": "clc-app-current-2026-09-23",
+      "authority": "current_application_and_ux_behavior",
+      "repository": "https://github.com/cosmo-local-credit/clc-app",
+      "commit": "775daf8a7798b993555b52a6a71339dd36edcf4e",
+      "commit_time": "2026-09-23T14:40:40+03:00",
+      "local_relevant_paths_clean_at_audit": true
+    },
+    {
+      "reference_id": "docs-white-paper-current-2026-09-24",
+      "authority": "canonical_white_paper_source_and_public_terminology",
+      "repository": "https://github.com/cosmo-local-credit/docs.git",
+      "commit": "cf0e6cf1b2b8952fdc86c8cba5b04905b53ae47e",
+      "commit_time": "2026-09-24T20:45:22+03:00",
+      "local_relevant_paths_clean_at_audit": true
+    },
+    {
+      "reference_id": "regenbonds-research-base-2026-06-10",
+      "authority": "historical_research_and_calibration_source",
+      "repository": "https://github.com/grassrootseconomics/regenbonds.git",
+      "commit": "facac753ae29ef9c79a5d1ab2c469195dd54071e",
+      "commit_time": "2026-06-10T15:08:47+02:00",
+      "local_repository_dirty_at_audit": true,
+      "calibration_export_input_path": "analysis",
+      "calibration_export_inputs_clean_at_audit": true,
+      "calibration_export_input_scope": "The 28 COPY_FILES entries plus pool_report_activity.csv selected by scripts/export_public_sarafu_calibration.py at reference sim-calibration-exporter-current.",
+      "exporter_reference_id": "sim-calibration-exporter-current",
+      "calibration_export_input_file_count": 29,
+      "calibration_export_input_manifest_algorithm": "sha256 of concatenated '<file_sha256>  <basename>\\n' lines sorted by basename",
+      "calibration_export_input_manifest_sha256": "04417b76041fd6520eda42af60ad2a2c34fbbbec22b15433c46576415dffb40e",
+      "claim_boundary": "The commit pins the tracked aggregate export inputs. Uncommitted RegenBonds manuscript/package changes were not used as simulator source authority."
+    },
+    {
+      "reference_id": "sarafu-public-dataset-zenodo-20120190",
+      "authority": "archived_public_empirical_source_release",
+      "release_identifier": "doi:10.5281/zenodo.20120190",
+      "concept_identifier": "doi:10.5281/zenodo.20120189",
+      "license": "CC BY 4.0",
+      "content_checksum": null,
+      "checksum_status": "not_verified_in_phase0_audit",
+      "claim_boundary": "The DOI is the source release cited by RegenBonds. The simulator bundles only derived aggregate/anonymized calibration inputs and does not require or redistribute the row-level dataset."
+    },
+    {
+      "reference_id": "sim-calibration-exporter-current",
+      "authority": "public_calibration_export_logic",
+      "repository": "https://github.com/cosmo-local-credit/sim",
+      "repository_base_commit": "856ae4f936b96a4a6e880749db3767d87d7500f1",
+      "path": "scripts/export_public_sarafu_calibration.py",
+      "path_clean_at_audit": true,
+      "path_sha256": "83ae76e92df6b02516ebadb912d83e8fbe8f2c5142942bddd90d9d4ae7f9092a"
+    },
+    {
+      "reference_id": "sim-public-calibration-bundle-current",
+      "authority": "standalone_simulation_calibration_input",
+      "repository": "https://github.com/cosmo-local-credit/sim",
+      "repository_base_commit": "856ae4f936b96a4a6e880749db3767d87d7500f1",
+      "path": "analysis/sarafu_calibration",
+      "path_clean_at_audit": true,
+      "csv_file_count": 29,
+      "csv_manifest_algorithm": "sha256 of concatenated '<file_sha256>  <basename>\\n' lines sorted by basename",
+      "csv_manifest_sha256": "bda26aee22e771ae079071a1bc1b72406eb83ad433d2a44bd30b7e6c0f595364",
+      "claim_boundary": "Privacy-safe aggregate bundle for standalone runs; automated privacy verification and private-source derivation reproducibility remain open Phase 0/4 work."
+    }
+  ]
+}

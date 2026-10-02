@@ -1,1 +1,3 @@
-# package marker
+"""CLC pool-network simulator package."""
+
+__version__ = "0.1.0"

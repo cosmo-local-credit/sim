@@ -222,6 +222,35 @@ is_dry_run() {
   esac
 }
 
+canonical_validation_status() {
+  "$PYTHON_BIN" -c '
+import json
+from pathlib import Path
+
+path = Path("docs/provenance/validation_status.json")
+if not path.exists():
+    print("missing")
+else:
+    record = json.loads(path.read_text(encoding="utf-8"))
+    print(str(record.get("canonical", {}).get("status", "invalid")).strip().lower())
+'
+}
+
+require_canonical_validation_pass() {
+  if is_dry_run; then
+    return 0
+  fi
+  local status
+  if ! status="$(canonical_validation_status)"; then
+    status="invalid"
+  fi
+  if [[ "$status" != "pass" ]]; then
+    echo "[batch] refusing frontier-publication: canonical validation status is '$status', not 'pass'." >&2
+    echo "[batch] update docs/provenance/validation_status.json only after a provenance-complete validation-full rerun." >&2
+    exit 3
+  fi
+}
+
 run_monte_carlo() {
   if is_dry_run; then
     printf '[batch] dry_run command:'
@@ -237,11 +266,14 @@ run_engine_validation() {
   local default_ticks="$2"
   local default_seed="$3"
   local default_output="$4"
-  shift 4
+  local profile_id="$5"
+  shift 5
   local output_dir="${OUTPUT:-$OUTPUT_ROOT/$default_output}"
+  echo "[batch] immutable profile: $profile_id"
   echo "[batch] writing engine validation artifacts to $output_dir"
   run_monte_carlo "${PYTHON_BIN}" scripts/run_regenbond_monte_carlo.py \
     --scenario sarafu_engine_validation \
+    --profile-id "$profile_id" \
     --runs "${RUNS:-$default_runs}" \
     --ticks "${TICKS:-$default_ticks}" \
     --seed "${SEED:-$default_seed}" \
@@ -267,6 +299,7 @@ run_validation_debt_pressure_sensitivity() {
   local default_ticks="$2"
   local default_seed="$3"
   local default_output="$4"
+  local profile_id="$5"
   local base_output="${OUTPUT:-$OUTPUT_ROOT/$default_output}"
   local capacity_values="${PRODUCER_DEBT_PRESSURE_CAPACITY_SHARES:-0.25,0.50,1.0}"
   local prepay_values="${PRODUCER_DEBT_PRESSURE_PREPAY_SHARES:-0,0.10,0.25}"
@@ -296,7 +329,7 @@ run_validation_debt_pressure_sensitivity() {
       local cell_output="$base_output/capacity_${capacity_label}_prepay_${prepay_label}"
       echo "[sensitivity] cell capacity_share=$capacity_share prepay_share=$prepay_share output=$cell_output"
       OUTPUT="$cell_output" run_engine_validation \
-        "$default_runs" "$default_ticks" "$default_seed" "$cell_output" \
+        "$default_runs" "$default_ticks" "$default_seed" "$cell_output" "$profile_id" \
         --producer-debt-pressure-capacity-share "$capacity_share" \
         --producer-debt-pressure-prepay-share "$prepay_share"
     done
@@ -331,6 +364,7 @@ run_frontier() {
   local default_ratios="$5"
   local default_coupons="$6"
   local default_shares="$7"
+  local profile_id="$8"
   local output_dir="${OUTPUT:-$OUTPUT_ROOT/$default_output}"
   local frontier_routing_abstraction="${FRONTIER_ROUTING_ABSTRACTION:-steward_shortlist}"
   local frontier_relationship_refresh_ticks="${FRONTIER_RELATIONSHIP_REFRESH_TICKS:-13}"
@@ -483,6 +517,7 @@ run_frontier() {
   stable_debt_margin="${PRODUCER_STABLE_DEBT_CONTRACT_SERVICE_MARGIN_RATE:-$shared_debt_margin}"
   voucher_debt_margin="${PRODUCER_VOUCHER_DEBT_CONTRACT_SERVICE_MARGIN_RATE:-$shared_debt_margin}"
   echo "[batch] writing frontier artifacts to $output_dir"
+  echo "[batch] immutable profile: $profile_id"
   echo "[batch] bond service lockbox: mode=${BOND_SERVICE_LOCKBOX_MODE:-remaining_schedule} coverage=${BOND_SERVICE_LOCKBOX_COVERAGE_RATIO:-1.25}"
   echo "[batch] producer shared debt contract service margin: $shared_debt_margin"
   echo "[batch] producer stable debt contract service margin: $stable_debt_margin"
@@ -498,6 +533,7 @@ run_frontier() {
   echo "[batch] frontier routing abstraction: $frontier_routing_abstraction refresh_ticks=$frontier_relationship_refresh_ticks"
   run_monte_carlo "${PYTHON_BIN}" scripts/run_regenbond_monte_carlo.py \
     --scenario bond_issuer_frontier \
+    --profile-id "$profile_id" \
     --network-scales "${NETWORK_SCALES:-$default_scales}" \
     --principal-ratios "${PRINCIPAL_RATIOS:-$default_ratios}" \
     --coupon-targets "${COUPON_TARGETS:-$default_coupons}" \
@@ -532,22 +568,22 @@ run_frontier() {
 
 case "$JOB" in
   validation-1mo)
-    run_engine_validation 100 4 101 engine_validation_1mo_test
+    run_engine_validation 100 4 101 engine_validation_1mo_test sarafu-engine-validation-1mo-v1
     ;;
   validation-smoke)
-    run_engine_validation 5 52 11 engine_validation_smoke
+    run_engine_validation 5 52 11 engine_validation_smoke sarafu-engine-validation-smoke-v1
     ;;
   validation-pilot)
-    run_engine_validation 20 260 1 engine_validation_20run
+    run_engine_validation 20 260 1 engine_validation_20run sarafu-engine-validation-pilot-v1
     ;;
   validation-full)
-    run_engine_validation 100 260 1 engine_validation
+    run_engine_validation 100 260 1 engine_validation sarafu-engine-validation-full-v1
     ;;
   validation-debt-pressure-sensitivity)
-    run_validation_debt_pressure_sensitivity 20 260 1 engine_validation_debt_pressure_sensitivity
+    run_validation_debt_pressure_sensitivity 20 260 1 engine_validation_debt_pressure_sensitivity sarafu-engine-validation-debt-pressure-sensitivity-v1
     ;;
   validation-debt-pressure-sensitivity-full)
-    run_validation_debt_pressure_sensitivity 100 260 1 engine_validation_debt_pressure_sensitivity_full
+    run_validation_debt_pressure_sensitivity 100 260 1 engine_validation_debt_pressure_sensitivity_full sarafu-engine-validation-debt-pressure-sensitivity-full-v1
     ;;
   frontier-smoke)
     ENABLE_PRODUCER_VOUCHER_LOAN_FALLBACK="${ENABLE_PRODUCER_VOUCHER_LOAN_FALLBACK:-1}" \
@@ -559,7 +595,7 @@ case "$JOB" in
       LENDER_VOUCHER_PURCHASE_INVENTORY_SHARE="${LENDER_VOUCHER_PURCHASE_INVENTORY_SHARE:-0.05}" \
       LENDER_VOUCHER_PURCHASE_STABLE_BUDGET_USD_PER_TICK="${LENDER_VOUCHER_PURCHASE_STABLE_BUDGET_USD_PER_TICK:-184.061305}" \
       PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}" \
-      run_frontier 5 52 bond_issuer_frontier_smoke current 0.05,0.10 0,0.06 1.0
+      run_frontier 5 52 bond_issuer_frontier_smoke current 0.05,0.10 0,0.06 1.0 bond-issuer-frontier-smoke-v1
     ;;
   frontier-maturity-smoke)
     ENABLE_PRODUCER_VOUCHER_LOAN_FALLBACK="${ENABLE_PRODUCER_VOUCHER_LOAN_FALLBACK:-1}" \
@@ -571,15 +607,15 @@ case "$JOB" in
       LENDER_VOUCHER_PURCHASE_INVENTORY_SHARE="${LENDER_VOUCHER_PURCHASE_INVENTORY_SHARE:-0.05}" \
       LENDER_VOUCHER_PURCHASE_STABLE_BUDGET_USD_PER_TICK="${LENDER_VOUCHER_PURCHASE_STABLE_BUDGET_USD_PER_TICK:-184.061305}" \
       PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}" \
-      run_frontier 2 260 bond_issuer_frontier_maturity_smoke current 0.05 0 1.0
+      run_frontier 2 260 bond_issuer_frontier_maturity_smoke current 0.05 0 1.0 bond-issuer-frontier-maturity-smoke-v1
     ;;
   frontier-feedback-probe)
     FRONTIER_REFINEMENT_ROUNDS="${FRONTIER_REFINEMENT_ROUNDS:-0}" \
-      run_frontier 2 260 bond_issuer_frontier_feedback_probe current 0,0.01,0.02,0.05,0.10,0.25,0.50,1.00,1.50 0 0.50
+      run_frontier 2 260 bond_issuer_frontier_feedback_probe current 0,0.01,0.02,0.05,0.10,0.25,0.50,1.00,1.50 0 0.50 bond-issuer-frontier-feedback-probe-v1
     ;;
   frontier-low-principal-probe)
     FRONTIER_REFINEMENT_ROUNDS="${FRONTIER_REFINEMENT_ROUNDS:-0}" \
-      run_frontier 5 260 bond_issuer_frontier_low_principal_probe current 0,0.005,0.01,0.02,0.03,0.04,0.05 0 0.25,0.50,0.75
+      run_frontier 5 260 bond_issuer_frontier_low_principal_probe current 0,0.005,0.01,0.02,0.03,0.04,0.05 0 0.25,0.50,0.75 bond-issuer-frontier-low-principal-probe-v1
     ;;
   frontier-activity-ablation-probe)
     FRONTIER_REFINEMENT_ROUNDS="${FRONTIER_REFINEMENT_ROUNDS:-0}" \
@@ -587,7 +623,7 @@ case "$JOB" in
       DISABLE_ORDINARY_STABLE_SPEND_PROTECTION="${DISABLE_ORDINARY_STABLE_SPEND_PROTECTION:-1}" \
       DISABLE_PRODUCER_LOAN_FAILURE_BACKFILL="${DISABLE_PRODUCER_LOAN_FAILURE_BACKFILL:-1}" \
       OUTPUT="${OUTPUT:-$OUTPUT_ROOT/bond_issuer_frontier_activity_ablation_probe}" \
-      run_frontier 5 260 bond_issuer_frontier_activity_ablation_probe current 0,0.005,0.01,0.02,0.03,0.04,0.05 0 0.50
+      run_frontier 5 260 bond_issuer_frontier_activity_ablation_probe current 0,0.005,0.01,0.02,0.03,0.04,0.05 0 0.50 bond-issuer-frontier-activity-ablation-probe-v1
     ;;
   frontier-rola-regeneration-probe)
     FRONTIER_REFINEMENT_ROUNDS="${FRONTIER_REFINEMENT_ROUNDS:-0}" \
@@ -597,7 +633,7 @@ case "$JOB" in
       ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND="${ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND:-1}" \
       PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}" \
       OUTPUT="${OUTPUT:-$OUTPUT_ROOT/bond_issuer_frontier_rola_regeneration_probe}" \
-      run_frontier 5 260 bond_issuer_frontier_rola_regeneration_probe current 0,0.005,0.01,0.02,0.03,0.04,0.05 0 0.50
+      run_frontier 5 260 bond_issuer_frontier_rola_regeneration_probe current 0,0.005,0.01,0.02,0.03,0.04,0.05 0 0.50 bond-issuer-frontier-rola-regeneration-probe-v1
     ;;
   frontier-pilot)
     ENABLE_PRODUCER_VOUCHER_LOAN_FALLBACK="${ENABLE_PRODUCER_VOUCHER_LOAN_FALLBACK:-1}" \
@@ -605,7 +641,7 @@ case "$JOB" in
       ENABLE_PRODUCER_PRIMARY_VOUCHER_BORROWING="${ENABLE_PRODUCER_PRIMARY_VOUCHER_BORROWING:-1}" \
       ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND="${ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND:-1}" \
       PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}" \
-      run_frontier 20 260 bond_issuer_frontier_pilot current 0.05,0.10,0.15,0.20,0.25 0,0.02,0.04,0.06,0.08,0.10 1.0
+      run_frontier 20 260 bond_issuer_frontier_pilot current 0.05,0.10,0.15,0.20,0.25 0,0.02,0.04,0.06,0.08,0.10 1.0 bond-issuer-frontier-focused-pilot-v1
     ;;
   frontier-current-grid-pilot)
     FRONTIER_MODE="${FRONTIER_MODE:-grid}" \
@@ -615,7 +651,7 @@ case "$JOB" in
       ENABLE_PRODUCER_PRIMARY_VOUCHER_BORROWING="${ENABLE_PRODUCER_PRIMARY_VOUCHER_BORROWING:-1}" \
       ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND="${ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND:-1}" \
       PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}" \
-      run_frontier 20 260 bond_issuer_frontier_current_grid_pilot current 0.10,0.20,0.30,0.40,0.50 0,0.02,0.04,0.06,0.08 1.0
+      run_frontier 20 260 bond_issuer_frontier_current_grid_pilot current 0.10,0.20,0.30,0.40,0.50 0,0.02,0.04,0.06,0.08 1.0 bond-issuer-frontier-current-grid-pilot-v1
     ;;
   frontier-stress-pilot)
     FRONTIER_MODE="${FRONTIER_MODE:-grid}" \
@@ -625,7 +661,7 @@ case "$JOB" in
       ENABLE_PRODUCER_PRIMARY_VOUCHER_BORROWING="${ENABLE_PRODUCER_PRIMARY_VOUCHER_BORROWING:-1}" \
       ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND="${ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND:-1}" \
       PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}" \
-      run_frontier 20 260 bond_issuer_frontier_stress_pilot current 0.05,0.50,1.00,2.00 0.10,0.15,0.20,0.25,0.30,0.35,0.40,0.45 1.0
+      run_frontier 20 260 bond_issuer_frontier_stress_pilot current 0.05,0.50,1.00,2.00 0.10,0.15,0.20,0.25,0.30,0.35,0.40,0.45 1.0 bond-issuer-frontier-stress-pilot-v1
     ;;
   frontier-capacity-mechanism-smoke)
     FRONTIER_MODE="${FRONTIER_MODE:-grid}" \
@@ -653,7 +689,7 @@ case "$JOB" in
       LENDER_VOUCHER_PURCHASE_INVENTORY_SHARE="${LENDER_VOUCHER_PURCHASE_INVENTORY_SHARE:-0.05}" \
       LENDER_VOUCHER_PURCHASE_STABLE_BUDGET_USD_PER_TICK="${LENDER_VOUCHER_PURCHASE_STABLE_BUDGET_USD_PER_TICK:-184.061305}" \
       PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}" \
-      run_frontier 3 52 bond_issuer_frontier_capacity_mechanism_smoke current 0.05,0.25,0.50,1.00,2.00 0,0.08,0.15,0.30 1.0
+      run_frontier 3 52 bond_issuer_frontier_capacity_mechanism_smoke current 0.05,0.25,0.50,1.00,2.00 0,0.08,0.15,0.30 1.0 bond-issuer-frontier-capacity-mechanism-smoke-v1
     ;;
   frontier-cap-sensitivity-smoke)
     cap_sweep_output_root="${OUTPUT:-$OUTPUT_ROOT/bond_issuer_frontier_cap_sensitivity_smoke}"
@@ -693,7 +729,7 @@ case "$JOB" in
         export LENDER_VOUCHER_PURCHASE_INVENTORY_SHARE="${LENDER_VOUCHER_PURCHASE_INVENTORY_SHARE:-0.05}"
         export LENDER_VOUCHER_PURCHASE_STABLE_BUDGET_USD_PER_TICK="${LENDER_VOUCHER_PURCHASE_STABLE_BUDGET_USD_PER_TICK:-184.061305}"
         export PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}"
-        run_frontier 3 52 bond_issuer_frontier_cap_sensitivity_smoke "current" "0.05,0.25,0.50,1.00,2.00" "0,0.08,0.15,0.30" "1.0"
+        run_frontier 3 52 bond_issuer_frontier_cap_sensitivity_smoke "current" "0.05,0.25,0.50,1.00,2.00" "0,0.08,0.15,0.30" "1.0" bond-issuer-frontier-cap-sensitivity-smoke-v1
       )
     done
     cap_analysis_args=()
@@ -707,6 +743,7 @@ case "$JOB" in
     fi
     ;;
   frontier-publication)
+    require_canonical_validation_pass
     FRONTIER_MODE="${FRONTIER_MODE:-grid}" \
       FRONTIER_REFINEMENT_ROUNDS="${FRONTIER_REFINEMENT_ROUNDS:-0}" \
       ENABLE_PRODUCER_VOUCHER_LOAN_FALLBACK="${ENABLE_PRODUCER_VOUCHER_LOAN_FALLBACK:-1}" \
@@ -714,7 +751,7 @@ case "$JOB" in
       ENABLE_PRODUCER_PRIMARY_VOUCHER_BORROWING="${ENABLE_PRODUCER_PRIMARY_VOUCHER_BORROWING:-1}" \
       ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND="${ENABLE_LENDER_VOUCHER_PURCHASE_DEMAND:-1}" \
       PRODUCER_VOUCHER_OVERLAP_MODE="${PRODUCER_VOUCHER_OVERLAP_MODE:-empirical_overlap}" \
-      run_frontier 100 260 bond_issuer_frontier current 0.05,0.10,0.15,0.20,0.25,0.30,0.35,0.40,0.45,0.50 0,0.01,0.02,0.03,0.04,0.05,0.06,0.07,0.08,0.09,0.10,0.11,0.12 1.0
+      run_frontier 100 260 bond_issuer_frontier current 0.05,0.10,0.15,0.20,0.25,0.30,0.35,0.40,0.45,0.50 0,0.01,0.02,0.03,0.04,0.05,0.06,0.07,0.08,0.09,0.10,0.11,0.12 1.0 bond-issuer-frontier-expanded-grid-v1
     ;;
   *)
     echo "Unknown job: $JOB" >&2

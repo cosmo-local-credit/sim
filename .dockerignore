@@ -5,6 +5,32 @@ __pycache__
 *.pyo
 *.py~
 .gitignore
-README.md
-LICENSE
 .DS_Store
+.pytest_cache
+.mypy_cache
+.ruff_cache
+build
+dist
+*.egg-info
+tests
+docs/*
+!docs/provenance/
+!docs/provenance/**
+*.pdf
+
+# Runtime-generated research outputs are hundreds of MiB. Keep the complete
+# public calibration input and only the summaries rendered on the default tab.
+analysis/*
+!analysis/sarafu_calibration/
+!analysis/sarafu_calibration/**
+!analysis/sarafu_calibrated/
+analysis/sarafu_calibrated/*
+!analysis/sarafu_calibrated/tables/
+analysis/sarafu_calibrated/tables/*
+!analysis/sarafu_calibrated/tables/baseline_validation_table.csv
+!analysis/sarafu_calibrated/tables/counterfactual_results_table.csv
+!analysis/sarafu_calibrated/tables/empirical_tier_summary.csv
+!analysis/sarafu_calibrated/tables/counterfactual_timeseries_quantiles.csv
+!analysis/sarafu_calibrated/figures/
+analysis/sarafu_calibrated/figures/*
+!analysis/sarafu_calibrated/figures/fig_*.png

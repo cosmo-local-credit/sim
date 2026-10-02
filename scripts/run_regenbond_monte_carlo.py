@@ -15,13 +15,15 @@ import hashlib
 import json
 import math
 import os
+import platform
 import random
 import sys
 import time
 import traceback
 from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Iterable
 
@@ -34,10 +36,22 @@ if str(SIM_ROOT) not in sys.path:
 
 from sim.config import ScenarioConfig
 from sim.engine import SimulationEngine
+from scripts.provenance import (
+    concatenated_checksum_manifest_hash,
+    file_records,
+    git_repository_snapshot,
+    sha256_file,
+    tree_file_records,
+)
 
 
 DEFAULT_PUBLIC_CALIBRATION_DIR = SIM_ROOT / "analysis" / "sarafu_calibration"
 DEFAULT_OUTPUT_DIR = SIM_ROOT / "analysis" / "monte_carlo"
+SOURCE_REFERENCES_PATH = SIM_ROOT / "docs" / "provenance" / "source_references.json"
+REGENBOND_PROFILES_PATH = SIM_ROOT / "docs" / "provenance" / "regenbond_profiles.json"
+VALIDATION_RUN_MANIFEST_SCHEMA = "clc.validation-run-manifest.v1"
+VALIDATION_ARTIFACT_SCHEMA = "clc.engine-validation-artifacts.v1"
+SHARD_MANIFEST_SCHEMA = "clc.monte-carlo-shard-manifest.v1"
 PARALLEL_PROGRESS_HEARTBEAT_SECONDS = 60.0
 MONTH_TICKS = 4
 YEAR_TICKS = 52
@@ -191,6 +205,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="regenbond_lp_injection",
         choices=(*SCENARIOS, "all"),
         help="Scenario preset to run. Use 'all' for the legacy paper scenarios.",
+    )
+    parser.add_argument(
+        "--profile-id",
+        default=None,
+        help=(
+            "Immutable profile ID from docs/provenance/regenbond_profiles.json. "
+            "When supplied, the runner refuses arguments that drift from the registered definition."
+        ),
     )
     parser.add_argument("--runs", type=int, default=100, help="Monte Carlo runs per scenario/coupon/term.")
     parser.add_argument("--ticks", type=int, default=260, help="Ticks per run; 1 tick = 1 week.")
@@ -997,8 +1019,376 @@ def canonical_hash(payload: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def utc_timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def portable_input_path(path: Path) -> dict[str, str]:
+    resolved = path.resolve()
+    try:
+        return {"kind": "repository_relative", "path": resolved.relative_to(SIM_ROOT).as_posix()}
+    except ValueError:
+        return {"kind": "external", "basename": resolved.name}
+
+
+def calibration_provenance(calibration_dir: Path, calibration: Calibration) -> dict[str, object]:
+    csv_records = file_records(calibration_dir, calibration_dir.glob("*.csv"))
+    bundle_paths = list(calibration_dir.glob("*.csv"))
+    readme = calibration_dir / "README.md"
+    if readme.exists():
+        bundle_paths.append(readme)
+    return {
+        "location": portable_input_path(calibration_dir),
+        "engine_bundle_hash": calibration.calibration_hash,
+        "csv_file_count": len(csv_records),
+        "csv_manifest_algorithm": (
+            "sha256 of concatenated '<file_sha256>  <relative_path>\\n' lines sorted by path"
+        ),
+        "csv_manifest_sha256": concatenated_checksum_manifest_hash(csv_records),
+        "files": file_records(calibration_dir, bundle_paths),
+        "claim_boundary": (
+            "Bundled aggregate/anonymized public input; automated privacy verification and "
+            "private-source derivation reproducibility are not yet complete."
+        ),
+    }
+
+
+def validation_profile_resolution(
+    args: argparse.Namespace,
+    resolved_config: dict[str, object],
+) -> dict[str, object]:
+    registry = read_json(REGENBOND_PROFILES_PATH)
+    candidate_profile_id = (
+        str(args.profile_id)
+        if getattr(args, "profile_id", None)
+        else "sarafu-engine-validation-full-v1"
+    )
+    profile = next(
+        (
+            item
+            for item in registry.get("profiles", [])
+            if isinstance(item, dict) and item.get("profile_id") == candidate_profile_id
+        ),
+        {},
+    )
+    actual = {
+        "scenario": "sarafu_engine_validation",
+        "runs": int(args.runs),
+        "ticks": int(args.ticks),
+        "base_seed": int(args.seed),
+        "analysis_stride": int(args.analysis_stride),
+        "pool_metrics_stride": int(args.pool_metrics_stride),
+        "progress_stride": int(args.progress_stride),
+        "routing": {
+            "max_hops": resolved_config.get("max_hops"),
+            "noam_max_hops": resolved_config.get("noam_max_hops"),
+            "noam_overlay_enabled": resolved_config.get("noam_overlay_enabled"),
+            "noam_clearing_enabled": resolved_config.get("noam_clearing_enabled"),
+            "noam_clearing_stride_ticks": resolved_config.get("noam_clearing_stride_ticks"),
+            "decision_based_activity_enabled": resolved_config.get("decision_based_activity_enabled"),
+            "repeat_partner_route_share": resolved_config.get("repeat_partner_route_share"),
+            "affinity_buddy_min_count": resolved_config.get("affinity_buddy_min_count"),
+        },
+        "voucher_settlement_mode": resolved_config.get("voucher_settlement_mode"),
+    }
+    expected = {key: profile.get(key) for key in actual} if profile else {}
+    mismatches = {
+        key: {"expected": expected.get(key), "actual": value}
+        for key, value in actual.items()
+        if expected.get(key) != value
+    }
+    binding = profile_binding_resolution(args, candidate_profile_id, registry=registry)
+    mismatches.update(
+        {f"runner_arguments.{key}": value for key, value in binding["mismatches"].items()}
+    )
+    return {
+        "requested_profile_id": getattr(args, "profile_id", None),
+        "candidate_profile_id": profile.get("profile_id"),
+        "exact_match": bool(profile) and not mismatches,
+        "mismatches": mismatches,
+        "actual_definition": actual,
+        "runner_arguments": binding,
+        "registry": {
+            "path": REGENBOND_PROFILES_PATH.relative_to(SIM_ROOT).as_posix(),
+            "schema_version": registry.get("schema_version"),
+            "sha256": sha256_file(REGENBOND_PROFILES_PATH) if REGENBOND_PROFILES_PATH.exists() else None,
+        },
+    }
+
+
+PROFILE_LIST_ARGUMENTS = {
+    "network_scales": parse_str_list,
+    "principal_ratios": parse_float_list,
+    "coupon_targets": parse_float_list,
+    "bond_fee_service_shares": parse_float_list,
+    "terms": parse_int_list,
+}
+
+
+def profile_binding_resolution(
+    args: argparse.Namespace,
+    profile_id: str,
+    *,
+    registry: dict[str, object] | None = None,
+) -> dict[str, object]:
+    """Compare effective runner arguments with one immutable profile binding."""
+    registry = registry or read_json(REGENBOND_PROFILES_PATH)
+    profile = next(
+        (
+            item
+            for item in registry.get("profiles", [])
+            if isinstance(item, dict) and item.get("profile_id") == profile_id
+        ),
+        {},
+    )
+    expected: dict[str, object] = {}
+    argument_set_ids = profile.get("runner_argument_set_ids", []) if profile else []
+    argument_sets = registry.get("argument_sets", {})
+    invalid_argument_sets: list[str] = []
+    if not isinstance(argument_set_ids, list):
+        argument_set_ids = []
+        invalid_argument_sets.append("runner_argument_set_ids")
+    for argument_set_id in argument_set_ids:
+        argument_set = argument_sets.get(argument_set_id) if isinstance(argument_sets, dict) else None
+        if not isinstance(argument_set, dict):
+            invalid_argument_sets.append(str(argument_set_id))
+            continue
+        expected.update(argument_set)
+    profile_arguments = profile.get("runner_arguments", {}) if profile else {}
+    if isinstance(profile_arguments, dict):
+        expected.update(profile_arguments)
+    else:
+        invalid_argument_sets.append("runner_arguments")
+    allowlists = profile.get("runner_argument_allowlists", {}) if profile else {}
+    if not isinstance(allowlists, dict):
+        allowlists = {}
+        invalid_argument_sets.append("runner_argument_allowlists")
+    actual: dict[str, object] = {}
+    for key in sorted(expected.keys() | allowlists.keys()):
+        value = getattr(args, key, None)
+        parser = PROFILE_LIST_ARGUMENTS.get(key)
+        if parser is not None and isinstance(value, str):
+            value = parser(value)
+        actual[key] = value
+    mismatches = {
+        key: {"expected": expected_value, "actual": actual.get(key)}
+        for key, expected_value in expected.items()
+        if key not in allowlists and actual.get(key) != expected_value
+    }
+    mismatches.update(
+        {
+            key: {"expected_one_of": allowed_values, "actual": actual.get(key)}
+            for key, allowed_values in allowlists.items()
+            if not isinstance(allowed_values, list) or actual.get(key) not in allowed_values
+        }
+    )
+    if not profile:
+        mismatches["profile_id"] = {"expected": "registered profile", "actual": profile_id}
+    elif invalid_argument_sets:
+        mismatches["runner_argument_set_ids"] = {
+            "expected": "registered argument sets",
+            "actual": invalid_argument_sets,
+        }
+    elif not expected:
+        mismatches["runner_arguments"] = {
+            "expected": "non-empty immutable binding",
+            "actual": expected,
+        }
+    return {
+        "profile_id": profile.get("profile_id"),
+        "exact_match": bool(profile) and bool(expected) and not mismatches,
+        "mismatches": mismatches,
+        "expected": expected,
+        "allowlists": allowlists,
+        "actual": actual,
+        "argument_set_ids": argument_set_ids,
+    }
+
+
+def require_profile_match(resolution: dict[str, object]) -> None:
+    if resolution.get("exact_match"):
+        return
+    raise ValueError(
+        "Arguments do not match immutable profile "
+        f"{resolution.get('profile_id') or resolution.get('candidate_profile_id')!r}: "
+        f"{json.dumps(resolution.get('mismatches', {}), sort_keys=True)}"
+    )
+
+
+def initial_validation_run_manifest(
+    *,
+    args: argparse.Namespace,
+    calibration: Calibration,
+    calibration_dir: Path,
+    resolved_config: dict[str, object],
+    jobs: list[dict[str, object]],
+    started_at_epoch_seconds: float,
+) -> dict[str, object]:
+    repository = git_repository_snapshot(SIM_ROOT)
+    repository["captured_at"] = utc_timestamp()
+    lock_path = SIM_ROOT / "uv.lock"
+    source_references = read_json(SOURCE_REFERENCES_PATH)
+    normalized_args = args_payload(args)
+    normalized_args["calibration_dir"] = portable_input_path(calibration_dir)
+    return {
+        "schema_version": VALIDATION_RUN_MANIFEST_SCHEMA,
+        "manifest_status": "running",
+        "evidence_label": "validation result",
+        "paper_eligible": False,
+        "canonical_status_update_allowed": False,
+        "timing": {
+            "started_at": utc_timestamp(),
+            "started_at_epoch_seconds": started_at_epoch_seconds,
+            "ended_at": None,
+            "elapsed_seconds": None,
+        },
+        "runtime": {
+            "python_version": platform.python_version(),
+            "python_implementation": platform.python_implementation(),
+            "platform": platform.platform(),
+        },
+        "repository": repository,
+        "dependencies": {
+            "lock_path": "uv.lock",
+            "lock_sha256": sha256_file(lock_path) if lock_path.exists() else None,
+        },
+        "source_references": {
+            "path": SOURCE_REFERENCES_PATH.relative_to(SIM_ROOT).as_posix(),
+            "schema_version": source_references.get("schema_version"),
+            "record_id": source_references.get("record_id"),
+            "sha256": sha256_file(SOURCE_REFERENCES_PATH) if SOURCE_REFERENCES_PATH.exists() else None,
+        },
+        "calibration": calibration_provenance(calibration_dir, calibration),
+        "profile": validation_profile_resolution(args, resolved_config),
+        "invocation": {
+            "normalized_arguments": normalized_args,
+            "base_seed": int(args.seed),
+            "derived_run_seeds": [int(job["seed"]) for job in jobs],
+            "seed_derivation": "base_seed + one_based_run_index",
+        },
+        "resolved_engine_config": resolved_config,
+        "resolved_engine_config_sha256": canonical_hash(resolved_config),
+        "schema_versions": {
+            "run_manifest": VALIDATION_RUN_MANIFEST_SCHEMA,
+            "engine_config": "clc.scenario-config.v1",
+            "aggregate_artifacts": VALIDATION_ARTIFACT_SCHEMA,
+            "shard_manifest": SHARD_MANIFEST_SCHEMA,
+        },
+        "run_accounting": {
+            "requested_runs": len(jobs),
+            "completed_runs": 0,
+            "failed_runs": 0,
+            "retried_runs": 0,
+            "retry_attempts": 0,
+            "timed_out_runs": 0,
+            "excluded_runs": 0,
+            "unaccounted_runs": len(jobs),
+            "failures": [],
+        },
+        "validation_status": None,
+        "artifacts": [],
+        "shard_artifacts": [],
+    }
+
+
+def validation_run_accounting(
+    *,
+    jobs: list[dict[str, object]],
+    failed_jobs: list[dict[str, object]],
+    shard_root: Path,
+) -> dict[str, object]:
+    statuses = Counter()
+    retried_runs = 0
+    retry_attempts = 0
+    for job in jobs:
+        manifest = read_json(
+            shard_job_dir(shard_root, "validation", str(job["job_id"])) / "manifest.json"
+        )
+        status = str(manifest.get("status", "unaccounted"))
+        statuses[status] += 1
+        attempt_count = max(1, int(safe_float(manifest.get("attempt_count"), 1.0)))
+        if attempt_count > 1:
+            retried_runs += 1
+            retry_attempts += attempt_count - 1
+    failures = []
+    for result in failed_jobs:
+        job = result.get("job", {}) if isinstance(result.get("job"), dict) else {}
+        error = str(result.get("error", ""))
+        failures.append(
+            {
+                "job_id": job.get("job_id"),
+                "seed": job.get("seed"),
+                "error_sha256": hashlib.sha256(error.encode("utf-8")).hexdigest(),
+            }
+        )
+    completed_runs = statuses["completed"]
+    failed_runs = statuses["failed"]
+    return {
+        "requested_runs": len(jobs),
+        "completed_runs": completed_runs,
+        "failed_runs": failed_runs,
+        "retried_runs": retried_runs,
+        "retry_attempts": retry_attempts,
+        "timed_out_runs": 0,
+        "excluded_runs": 0,
+        "unaccounted_runs": max(0, len(jobs) - completed_runs - failed_runs),
+        "failures": failures,
+    }
+
+
+def finalize_validation_run_manifest(
+    manifest: dict[str, object],
+    *,
+    status: str,
+    jobs: list[dict[str, object]],
+    failed_jobs: list[dict[str, object]],
+    output_dir: Path,
+    shard_root: Path,
+) -> dict[str, object]:
+    accounting = validation_run_accounting(
+        jobs=jobs,
+        failed_jobs=failed_jobs,
+        shard_root=shard_root,
+    )
+    complete = (
+        accounting["completed_runs"] == accounting["requested_runs"]
+        and accounting["failed_runs"] == 0
+        and accounting["unaccounted_runs"] == 0
+    )
+    manifest["manifest_status"] = "completed" if complete else "incomplete"
+    manifest["run_accounting"] = accounting
+    manifest["validation_status"] = status
+    timing = manifest["timing"]
+    ended_at_epoch_seconds = time.time()
+    timing["ended_at"] = utc_timestamp()
+    timing["elapsed_seconds"] = ended_at_epoch_seconds - safe_float(
+        timing.get("started_at_epoch_seconds")
+    )
+    manifest["artifacts"] = tree_file_records(
+        output_dir,
+        excluded_relative_paths=("run_manifest.json",),
+    )
+    try:
+        shard_root.relative_to(output_dir)
+    except ValueError:
+        manifest["shard_artifacts"] = tree_file_records(shard_root)
+    else:
+        manifest["shard_artifacts"] = []
+    repository_clean = not bool(manifest.get("repository", {}).get("dirty", True))
+    profile_match = bool(manifest.get("profile", {}).get("exact_match", False))
+    paper_eligible = complete and status == "pass" and repository_clean and profile_match
+    manifest["paper_eligible"] = paper_eligible
+    manifest["canonical_status_update_allowed"] = paper_eligible
+    manifest["canonical_status_note"] = (
+        "This manifest never mutates docs/provenance/validation_status.json automatically; "
+        "a paper-eligible result still requires deliberate review."
+    )
+    return manifest
+
+
 SHARD_CONFIG_KEYS = (
     "scenario",
+    "profile_id",
     "runs",
     "ticks",
     "seed",
@@ -1166,9 +1556,18 @@ def write_shard_manifest(
     started_at: float | None = None,
 ) -> None:
     ended_at = time.time()
+    manifest_path = shard_dir / "manifest.json"
+    previous = read_json(manifest_path)
+    previous_attempts = (
+        int(safe_float(previous.get("attempt_count"), 1.0))
+        if previous.get("config_hash") == config_hash
+        else 0
+    )
     payload: dict[str, object] = {
+        "schema_version": SHARD_MANIFEST_SCHEMA,
         "status": status,
         "config_hash": config_hash,
+        "attempt_count": previous_attempts + 1,
         "job": job,
         "files": files or {},
         "started_at": started_at or ended_at,
@@ -1177,7 +1576,7 @@ def write_shard_manifest(
     }
     if error:
         payload["error"] = error
-    write_json(shard_dir / "manifest.json", payload)
+    write_json(manifest_path, payload)
 
 
 def write_rows(path: Path, rows: list[dict[str, object]]) -> None:
@@ -8125,7 +8524,7 @@ def validation_results_to_rows(
 
 
 def run_sarafu_engine_validation(args: argparse.Namespace, calibration: Calibration, output_dir: Path) -> int:
-    output_dir.mkdir(parents=True, exist_ok=True)
+    calibration_dir = Path(args.calibration_dir).resolve()
     apply_network_context(
         args,
         calibration=calibration,
@@ -8156,6 +8555,28 @@ def run_sarafu_engine_validation(args: argparse.Namespace, calibration: Calibrat
         }
         for run_idx in range(1, int(args.runs) + 1)
     ]
+    resolved_config = asdict(
+        scenario_config(
+            "sarafu_engine_validation",
+            0.0,
+            term_ticks,
+            args,
+        )
+    )
+    profile_resolution = validation_profile_resolution(args, resolved_config)
+    if getattr(args, "profile_id", None):
+        require_profile_match(profile_resolution)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    manifest_started_at = time.time()
+    run_manifest = initial_validation_run_manifest(
+        args=args,
+        calibration=calibration,
+        calibration_dir=calibration_dir,
+        resolved_config=resolved_config,
+        jobs=jobs,
+        started_at_epoch_seconds=manifest_started_at,
+    )
+    write_json(output_dir / "run_manifest.json", run_manifest)
 
     def write_partial(results: list[dict[str, object]]) -> None:
         b, n, f, s = validation_results_to_rows(results)
@@ -8192,6 +8613,15 @@ def run_sarafu_engine_validation(args: argparse.Namespace, calibration: Calibrat
         summaries=summaries,
         partial=False,
     )
+    run_manifest = finalize_validation_run_manifest(
+        run_manifest,
+        status=status,
+        jobs=jobs,
+        failed_jobs=failed,
+        output_dir=output_dir,
+        shard_root=root_shard_dir(args, output_dir),
+    )
+    write_json(output_dir / "run_manifest.json", run_manifest)
     print(f"Wrote engine validation artifacts to {output_dir} (status={status})")
     return 1 if failed or len(summaries) != int(args.runs) else 0
 
@@ -10817,14 +11247,39 @@ def frontier_validation_gate_summary_paths(output_dir: Path) -> list[Path]:
     return paths
 
 
+def canonical_validation_gate_status() -> str:
+    repo_root = Path(__file__).resolve().parents[1]
+    status_path = repo_root / "docs" / "provenance" / "validation_status.json"
+    if not status_path.exists():
+        return "missing"
+    try:
+        record = json.loads(status_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return "invalid"
+    canonical = record.get("canonical")
+    if not isinstance(canonical, dict):
+        return "invalid"
+    return str(canonical.get("status", "")).strip().lower() or "invalid"
+
+
 def frontier_validation_gate_status(output_dir: Path) -> str:
+    repo_root = Path(__file__).resolve().parents[1]
+    sim_repo_summary = (
+        repo_root / "analysis" / "monte_carlo" / "engine_validation" / "engine_validation_summary.csv"
+    )
     for summary_path in frontier_validation_gate_summary_paths(output_dir):
         if not summary_path.exists():
             continue
         rows = read_csv(summary_path)
         if not rows:
             continue
-        return str(rows[0].get("status", "")).strip().lower() or "missing"
+        artifact_status = str(rows[0].get("status", "")).strip().lower() or "missing"
+        if summary_path.resolve() == sim_repo_summary.resolve():
+            canonical_status = canonical_validation_gate_status()
+            if artifact_status == "fail" or canonical_status == "fail":
+                return "fail"
+            return canonical_status
+        return artifact_status
     return "missing"
 
 
@@ -11746,12 +12201,25 @@ def write_frontier_aggregate(
 
 def run_bond_issuer_frontier(args: argparse.Namespace, calibration: Calibration, output_dir: Path) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
+    profile_resolution = getattr(args, "_profile_resolution", None)
+    if isinstance(profile_resolution, dict):
+        write_json(
+            output_dir / "run_profile.json",
+            {
+                "schema_version": "clc.profile-resolution.v1",
+                "profile": profile_resolution,
+                "registry": {
+                    "path": REGENBOND_PROFILES_PATH.relative_to(SIM_ROOT).as_posix(),
+                    "sha256": sha256_file(REGENBOND_PROFILES_PATH),
+                },
+            },
+        )
     validation_status = frontier_validation_gate_status(output_dir)
     if validation_status == "fail":
         raise RuntimeError(
             "Refusing paper-facing bond_issuer_frontier because full engine validation status is fail."
         )
-    if validation_status in {"missing", "review"}:
+    if validation_status in {"historical_unverified", "invalid", "missing", "review", "stale"}:
         print(
             f"Validation gate status for frontier is {validation_status}; outputs should be treated as non-final.",
             flush=True,
@@ -12129,6 +12597,9 @@ def write_legacy_aggregate(
 
 def main() -> int:
     args = parse_args()
+    if args.profile_id:
+        args._profile_resolution = profile_binding_resolution(args, str(args.profile_id))
+        require_profile_match(args._profile_resolution)
     scenarios = list(LEGACY_SCENARIOS) if args.scenario == "all" else [args.scenario]
     coupons = parse_float_list(args.coupon_targets)
     terms = selected_terms(args)

@@ -57,6 +57,28 @@ frontier runs also include bounded productive-credit feedback: loan-enabled
 productive inflow can increase stable retained and producer voucher deposits
 within aggregate calibration shares and growth caps.
 
+The canonical Phase 0 record currently marks the full validation gate `stale`.
+The tracked summary's historical pass lacks complete model, lock, calibration,
+configuration, seed, schema, and artifact provenance. Do not start a new full
+publication grid or treat frontier output as paper-final until
+`docs/provenance/validation_status.json` records a provenance-complete pass.
+The versioned batch definitions are in
+`docs/provenance/regenbond_profiles.json`.
+
+Every named batch-wrapper job passes its immutable profile ID to the Monte
+Carlo runner. The runner validates the registered grid, horizon, seed,
+cadences, routing abstraction, and declared mechanism flags before starting
+work. Environment overrides that change a named definition now fail with a
+profile mismatch; create a new profile ID for a new evidentiary design, or use
+an unbound direct runner invocation only for clearly labeled exploratory work.
+
+Each validation output directory receives a `run_manifest.json` before work
+starts and a finalized manifest after normal aggregation. Check
+`manifest_status`, `profile.exact_match`, `run_accounting`,
+`validation_status`, and `paper_eligible` before reviewing a result. A smoke or
+dirty-worktree result remains non-canonical even when every requested process
+completed, and the runner never edits the tracked canonical validation status.
+
 Validation, matched no-bond frontier baselines, `frontier-pilot`, and
 `frontier-publication` now use the same current-network routing profile:
 `max_hops=3`, `noam_max_hops=3`, NOAM overlay enabled, NOAM clearing enabled,
@@ -168,10 +190,11 @@ WORKERS=15 RESUME=0 ./scripts/start_regenbond_batch_tmux.sh frontier-pilot
 ```
 
 Run `frontier-pilot` only after `frontier-maturity-smoke` and
-`frontier-rola-regeneration-probe` pass. Run `frontier-publication` after the
-validation gate and pilot checks look correct. `frontier-publication` is the
-paper-facing expansion of the `frontier-pilot` setup used so far, with a denser
-coupon/principal grid.
+`frontier-rola-regeneration-probe` pass. Run `frontier-publication` only after
+the canonical validation record and pilot checks pass. The target is
+`bond-issuer-frontier-expanded-grid-v1`, a denser coupon/principal expansion of
+`bond-issuer-frontier-focused-pilot-v1`; it is not the frozen historical v2
+profile.
 
 Run batches from the repo root. The wrapper defaults to parallel, resumable
 execution:
@@ -910,12 +933,13 @@ head analysis/monte_carlo/bond_issuer_frontier_pilot/bond_issuer_frontier_safety
 cat analysis/monte_carlo/bond_issuer_frontier_pilot/paper_integration_notes.md
 ```
 
-### `frontier-publication`
+### `frontier-publication` (`bond-issuer-frontier-expanded-grid-v1`)
 
-Paper-facing frontier grid. Run only after `validation-full` passes and the
+Planned paper-facing frontier candidate; it is not currently paper-canonical.
+Run only after the canonical validation record is `pass` and the
 `frontier-pilot` output is acceptable. This job is the 100-run expansion of the
-`frontier-pilot` setup used so far in the paper: the same `current` network
-routing/clearing profile, but a denser coupon/principal grid. It excludes
+focused-pilot setup: the same `current` network routing/clearing profile, but a
+denser coupon/principal grid. It excludes
 `principal_ratio=0` because matched no-bond baselines are generated separately,
 and tests 13 annual coupon targets from 0% through 12% against 10 positive
 principal ratios from 0.05 through 0.50. The resulting grid has 130 frontier

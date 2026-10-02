@@ -1,5 +1,6 @@
 import json
 import math
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,14 +11,77 @@ import pandas as pd
 
 from sim.config import ScenarioConfig
 from sim.engine import SimulationEngine
+from sim.market_profiles import list_profiles
 
 st.set_page_config(page_title="CLC Pool Network Simulator", layout="wide")
 
+st.markdown(
+    """
+    <style>
+    .clc-scroll-surface {
+        max-width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-inline: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    @media (max-width: 640px) {
+        [data-testid="stMainBlockContainer"] {
+            padding-left: 1rem;
+            padding-right: 1rem;
+        }
+
+        [data-testid="stMain"] h1 {
+            font-size: 2rem;
+            line-height: 1.15;
+        }
+
+        :is([data-testid="stMain"], [data-testid="stSidebar"]) .stButton > button,
+        :is([data-testid="stMain"], [data-testid="stSidebar"]) .stDownloadButton > button {
+            min-height: 44px;
+            width: 100%;
+        }
+
+        :is([data-testid="stMain"], [data-testid="stSidebar"]) [data-testid="stNumberInput"] input,
+        :is([data-testid="stMain"], [data-testid="stSidebar"]) [data-testid="stTextInput"] input,
+        :is([data-testid="stMain"], [data-testid="stSidebar"]) [data-testid="stTextArea"] textarea,
+        :is([data-testid="stMain"], [data-testid="stSidebar"]) [data-baseweb="select"] {
+            min-height: 44px;
+        }
+
+        :is([data-testid="stMain"], [data-testid="stSidebar"]) [data-testid="stNumberInput"] button {
+            min-width: 44px;
+            min-height: 44px;
+        }
+
+        [data-testid="stMain"] [role="tab"] {
+            min-height: 44px;
+        }
+
+        [data-testid="stSidebarCollapsedControl"] button,
+        [data-testid="stSidebarCollapseButton"] button {
+            min-width: 44px;
+            min-height: 44px;
+        }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 APP_ROOT = Path(__file__).resolve().parent
+CONFIGURED_OUTPUT_ROOT = os.getenv("CLC_SIM_OUTPUT_ROOT")
+OUTPUT_ROOT = (
+    Path(CONFIGURED_OUTPUT_ROOT).expanduser().resolve() if CONFIGURED_OUTPUT_ROOT else None
+)
+UI_MAX_RUNS = max(10, int(os.getenv("CLC_SIM_MAX_RUNS", "1000")))
+UI_MAX_TICKS = max(52, int(os.getenv("CLC_SIM_MAX_TICKS", "2000")))
 PAPER_REGENBOND_MC_OUTPUT = APP_ROOT.parent / "RegenBonds" / "analysis" / "monte_carlo"
-LOCAL_REGENBOND_MC_OUTPUT = APP_ROOT / "analysis" / "monte_carlo"
+LOCAL_REGENBOND_MC_OUTPUT = (OUTPUT_ROOT or APP_ROOT / "analysis") / "monte_carlo"
 DEFAULT_REGENBOND_MC_OUTPUT = (
-    PAPER_REGENBOND_MC_OUTPUT
+    LOCAL_REGENBOND_MC_OUTPUT
+    if OUTPUT_ROOT
+    else PAPER_REGENBOND_MC_OUTPUT
     if (APP_ROOT.parent / "RegenBonds" / "analysis").exists()
     else LOCAL_REGENBOND_MC_OUTPUT
 )
@@ -25,14 +89,18 @@ REGENBOND_MC_SCRIPT = APP_ROOT / "scripts" / "run_regenbond_monte_carlo.py"
 PAPER_SARAFU_CALIBRATED_OUTPUT = (
     APP_ROOT.parent / "RegenBonds" / "analysis" / "monte_carlo" / "sarafu_calibrated"
 )
-LOCAL_SARAFU_CALIBRATED_OUTPUT = APP_ROOT / "analysis" / "sarafu_calibrated"
+LOCAL_SARAFU_CALIBRATED_OUTPUT = (OUTPUT_ROOT or APP_ROOT / "analysis") / "sarafu_calibrated"
 DEFAULT_SARAFU_CALIBRATED_OUTPUT = (
-    PAPER_SARAFU_CALIBRATED_OUTPUT
+    LOCAL_SARAFU_CALIBRATED_OUTPUT
+    if OUTPUT_ROOT
+    else PAPER_SARAFU_CALIBRATED_OUTPUT
     if (APP_ROOT.parent / "RegenBonds" / "analysis").exists()
     else LOCAL_SARAFU_CALIBRATED_OUTPUT
 )
 SARAFU_CALIBRATED_SCRIPT = APP_ROOT / "scripts" / "run_sarafu_calibrated_monte_carlo.py"
 REGENBOND_MC_SCENARIOS = [
+    "sarafu_engine_validation",
+    "bond_issuer_frontier",
     "regenbond_lp_injection",
     "sarafu_like_pools",
     "mutual_aid_only",
@@ -91,6 +159,16 @@ def _fmt_duration(seconds: float) -> str:
     mins = int(seconds // 60)
     secs = seconds - (mins * 60)
     return f"{mins}m {secs:0.1f}s"
+
+
+def _resolve_output_dir(raw_path: str) -> Path:
+    output = Path(raw_path).expanduser()
+    if not output.is_absolute():
+        output = APP_ROOT / output
+    output = output.resolve()
+    if OUTPUT_ROOT and not output.is_relative_to(OUTPUT_ROOT):
+        raise ValueError(f"Output directory must be inside {OUTPUT_ROOT}")
+    return output
 
 def _fmt(value: float) -> str:
     return f"{float(value):,.2f}"
@@ -471,11 +549,13 @@ def _render_swaps_svg(positions, edges, balances, tooltips, width: int, height: 
         )
 
     svg = [
+        '<div class="clc-scroll-surface" aria-label="Scrollable swap network graph">',
         f'<svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
-        f'xmlns="http://www.w3.org/2000/svg" style="background: radial-gradient(circle at 30% 20%, #0f1e2e 0%, #09131c 45%, #070b0f 100%);">',
+        f'xmlns="http://www.w3.org/2000/svg" style="display: block; max-width: none; background: radial-gradient(circle at 30% 20%, #0f1e2e 0%, #09131c 45%, #070b0f 100%);">',
         "".join(lines),
         "".join(nodes),
         "</svg>",
+        "</div>",
     ]
     return "\n".join(svg)
 
@@ -632,7 +712,7 @@ with st.sidebar:
                         })
             st.session_state.batch_results = results
 
-tab_sarafu_calibrated, tab_network, tab_clc, tab_monte_carlo, tab_noam_overview, tab2, tab3, tab4, tab_network_controls, tab_noam_controls, tab_clc_controls = st.tabs(
+tab_sarafu_calibrated, tab_network, tab_clc, tab_monte_carlo, tab_noam_overview, tab2, tab3, tab4, tab_network_controls, tab_noam_controls, tab_clc_controls, tab_treatments = st.tabs(
     [
         "Sarafu Calibrated",
         "Network Overview",
@@ -645,8 +725,54 @@ tab_sarafu_calibrated, tab_network, tab_clc, tab_monte_carlo, tab_noam_overview,
         "Network Controls",
         "NOAM Routing & Clearing",
         "CLC Controls",
+        "Research Treatments",
     ]
 )
+
+with tab_treatments:
+    st.subheader("CLC-Bench Research Treatment Presets")
+    st.warning(
+        "These are proposed-research treatments for controlled comparisons. "
+        "They are not claims about deployed CLC behavior or validated economic outcomes."
+    )
+    treatment_profiles = {profile.profile_id: profile for profile in list_profiles()}
+    selected_treatment = st.selectbox(
+        "Research treatment preset",
+        list(treatment_profiles),
+        format_func=lambda profile_id: (
+            f"{profile_id} — {treatment_profiles[profile_id].label}"
+        ),
+    )
+    treatment = treatment_profiles[selected_treatment].resolved()
+    st.caption(
+        f"Contract: {treatment['schema_version']} · version "
+        f"{treatment['version']} · {treatment['status']}"
+    )
+    st.write("**Authority and topology**")
+    controller_by_venue = {
+        venue_id: controller["id"]
+        for controller in treatment["controllers"]
+        for venue_id in controller["venues"]
+    }
+    topology_rows = [
+        {
+            "venue": venue["id"],
+            "controller": controller_by_venue[venue["id"]],
+            "services": ", ".join(venue["service_classes"]),
+            "private information": treatment["information_scope"],
+            "routing": treatment["routing"]["mode"],
+        }
+        for venue in treatment["venues"]
+    ]
+    st.dataframe(pd.DataFrame(topology_rows), width="stretch", hide_index=True)
+    st.write("**Published information boundary**")
+    st.code("\n".join(treatment["public_interfaces"]))
+    st.download_button(
+        "Download resolved treatment JSON",
+        data=json.dumps(treatment, indent=2, sort_keys=True) + "\n",
+        file_name=f"{selected_treatment}.json",
+        mime="application/json",
+    )
 
 with tab_sarafu_calibrated:
     st.subheader("Sarafu-Calibrated RegenBond Workflow")
@@ -662,12 +788,14 @@ with tab_sarafu_calibrated:
         st.error(f"Sarafu-calibrated runner not found: {SARAFU_CALIBRATED_SCRIPT}")
     else:
         c1, c2, c3 = st.columns(3)
-        sarafu_runs = c1.number_input("Runs per policy/coupon", min_value=1, max_value=1000, value=10, step=1)
+        sarafu_runs = c1.number_input(
+            "Runs per policy/coupon", min_value=1, max_value=UI_MAX_RUNS, value=10, step=1
+        )
         sarafu_seed = c2.number_input("Seed", min_value=1, max_value=10_000_000, value=1, step=1, key="sarafu_seed")
         tick_input = c3.number_input(
             "Current horizon (ticks)",
             min_value=1,
-            max_value=2000,
+            max_value=UI_MAX_TICKS,
             value=int(st.session_state.sarafu_calibrated_ticks),
             step=1,
             key="sarafu_tick_input",
@@ -708,7 +836,14 @@ with tab_sarafu_calibrated:
             value=str(DEFAULT_SARAFU_CALIBRATED_OUTPUT),
             help="Paper artifacts are written under tables/, figures/, and latex/ in this directory.",
         )
-        sarafu_write_png = c11.checkbox("Write PNG figures", value=True)
+        sarafu_write_png = c11.checkbox(
+            "Write PNG figures", value=True, key="sarafu_calibrated_write_png"
+        )
+        try:
+            sarafu_dir = _resolve_output_dir(sarafu_output)
+        except ValueError as error:
+            sarafu_dir = None
+            st.error(str(error))
 
         step_run_requested = False
         b1, b2, b3, b4 = st.columns(4)
@@ -749,14 +884,14 @@ with tab_sarafu_calibrated:
             "--progress-every",
             "25",
             "--output",
-            str(sarafu_output),
+            str(sarafu_dir or sarafu_output),
         ]
         if not sarafu_write_png:
             sarafu_cmd.append("--no-png")
 
         st.text_area("Exact CLI-equivalent command", _short_command(sarafu_cmd), height=92)
-        run_requested = b4.button("Run / refresh")
-        if step_run_requested or run_requested:
+        run_requested = b4.button("Run / refresh", disabled=sarafu_dir is None)
+        if (step_run_requested or run_requested) and sarafu_dir is not None:
             start_ts = time.time()
             with st.spinner("Running Sarafu-calibrated CLI-equivalent command..."):
                 proc = subprocess.run(
@@ -788,11 +923,19 @@ with tab_sarafu_calibrated:
                 with st.expander("Runner stderr", expanded=True):
                     st.code(last_sarafu.get("stderr", ""))
 
-        sarafu_dir = Path(sarafu_output)
-        validation_df = _read_csv_if_exists(sarafu_dir / "tables" / "baseline_validation_table.csv")
-        counterfactual_df = _read_csv_if_exists(sarafu_dir / "tables" / "counterfactual_results_table.csv")
-        empirical_df = _read_csv_if_exists(sarafu_dir / "tables" / "empirical_tier_summary.csv")
-        sarafu_qdf = _read_csv_if_exists(sarafu_dir / "tables" / "counterfactual_timeseries_quantiles.csv")
+        readable_sarafu_dir = sarafu_dir or APP_ROOT / ".invalid-output"
+        validation_df = _read_csv_if_exists(
+            readable_sarafu_dir / "tables" / "baseline_validation_table.csv"
+        )
+        counterfactual_df = _read_csv_if_exists(
+            readable_sarafu_dir / "tables" / "counterfactual_results_table.csv"
+        )
+        empirical_df = _read_csv_if_exists(
+            readable_sarafu_dir / "tables" / "empirical_tier_summary.csv"
+        )
+        sarafu_qdf = _read_csv_if_exists(
+            readable_sarafu_dir / "tables" / "counterfactual_timeseries_quantiles.csv"
+        )
 
         if validation_df.empty:
             st.info("No Sarafu-calibrated output found at the selected directory yet.")
@@ -807,11 +950,11 @@ with tab_sarafu_calibrated:
             kpi_cols[3].metric("Current horizon", f"{current_sarafu_ticks} weeks")
 
             st.subheader("Baseline Validation")
-            st.dataframe(_format_table_numbers(validation_df), use_container_width=True)
+            st.dataframe(_format_table_numbers(validation_df), width="stretch")
 
             if not counterfactual_df.empty:
                 st.subheader("Counterfactual Results")
-                st.dataframe(_format_table_numbers(counterfactual_df), use_container_width=True)
+                st.dataframe(_format_table_numbers(counterfactual_df), width="stretch")
 
             if not sarafu_qdf.empty:
                 chart_policies = sorted(sarafu_qdf["policy"].dropna().unique().tolist())
@@ -847,11 +990,11 @@ with tab_sarafu_calibrated:
                     int(chart_term),
                 )
 
-            figure_paths = sorted((sarafu_dir / "figures").glob("fig_*.png"))
+            figure_paths = sorted((readable_sarafu_dir / "figures").glob("fig_*.png"))
             if figure_paths:
                 st.subheader("Paper Figures")
                 for fig_path in figure_paths:
-                    st.image(str(fig_path), caption=fig_path.name, use_container_width=True)
+                    st.image(str(fig_path), caption=fig_path.name, width="stretch")
 
 with tab_monte_carlo:
     st.subheader("Regenerative Bond Monte Carlo")
@@ -866,10 +1009,10 @@ with tab_monte_carlo:
         mc_scenario = c1.selectbox(
             "Scenario",
             REGENBOND_MC_SCENARIOS,
-            index=REGENBOND_MC_SCENARIOS.index("regenbond_lp_injection"),
+            index=REGENBOND_MC_SCENARIOS.index("sarafu_engine_validation"),
         )
-        mc_runs = c2.number_input("Runs", min_value=1, max_value=1000, value=2, step=1)
-        mc_ticks = c3.number_input("Ticks", min_value=1, max_value=2000, value=52, step=1)
+        mc_runs = c2.number_input("Runs", min_value=1, max_value=UI_MAX_RUNS, value=2, step=1)
+        mc_ticks = c3.number_input("Ticks", min_value=1, max_value=UI_MAX_TICKS, value=52, step=1)
 
         c4, c5, c6 = st.columns(3)
         mc_seed = c4.number_input("Seed", min_value=1, max_value=10_000_000, value=1, step=1)
@@ -882,6 +1025,11 @@ with tab_monte_carlo:
             value=str(DEFAULT_REGENBOND_MC_OUTPUT),
             help="Use the same path as the CLI when comparing exact output files.",
         )
+        try:
+            mc_output_dir = _resolve_output_dir(mc_output)
+        except ValueError as error:
+            mc_output_dir = None
+            st.error(str(error))
         mc_max_active = c8.number_input(
             "Max active pools per tick (0 = all)",
             min_value=0,
@@ -908,7 +1056,7 @@ with tab_monte_carlo:
             step=1,
             help="Records heavy paper diagnostics every N ticks while simulating every tick.",
         )
-        mc_write_png = st.checkbox("Write PNG figures", value=True)
+        mc_write_png = st.checkbox("Write PNG figures", value=True, key="regenbond_mc_write_png")
 
         cmd = [
             sys.executable,
@@ -926,7 +1074,7 @@ with tab_monte_carlo:
             "--terms",
             str(mc_terms),
             "--output",
-            str(mc_output),
+            str(mc_output_dir or mc_output),
             "--pool-metrics-stride",
             str(int(mc_pool_stride)),
             "--analysis-stride",
@@ -939,7 +1087,7 @@ with tab_monte_carlo:
 
         st.text_area("Exact CLI-equivalent command", _short_command(cmd), height=92)
 
-        if st.button("Run RegenBond Monte Carlo"):
+        if st.button("Run RegenBond Monte Carlo", disabled=mc_output_dir is None):
             start_ts = time.time()
             with st.spinner("Running the CLI-equivalent Monte Carlo command..."):
                 proc = subprocess.run(
@@ -972,11 +1120,24 @@ with tab_monte_carlo:
                 with st.expander("Runner stderr", expanded=True):
                     st.code(last.get("stderr", ""))
 
-        output_dir = Path(mc_output)
-        summary_df = _read_csv_if_exists(output_dir / "mc_run_summary.csv")
-        failure_df = _read_csv_if_exists(output_dir / "mc_failure_summary.csv")
-        quantile_df = _read_csv_if_exists(output_dir / "mc_timeseries_quantiles.csv")
-        network_df_mc = _read_csv_if_exists(output_dir / "mc_network_scaling_timeseries.csv")
+        output_dir = mc_output_dir or APP_ROOT / ".invalid-output"
+        if mc_scenario == "sarafu_engine_validation":
+            summary_df = _read_csv_if_exists(output_dir / "engine_validation_summary.csv")
+            failure_df = _read_csv_if_exists(output_dir / "engine_validation_errors.csv")
+            quantile_df = pd.DataFrame()
+            network_df_mc = _read_csv_if_exists(
+                output_dir / "engine_validation_network_timeseries.csv"
+            )
+        elif mc_scenario == "bond_issuer_frontier":
+            summary_df = _read_csv_if_exists(output_dir / "issuer_cashflow_summary.csv")
+            failure_df = _read_csv_if_exists(output_dir / "bond_issuer_frontier_safety.csv")
+            quantile_df = pd.DataFrame()
+            network_df_mc = pd.DataFrame()
+        else:
+            summary_df = _read_csv_if_exists(output_dir / "mc_run_summary.csv")
+            failure_df = _read_csv_if_exists(output_dir / "mc_failure_summary.csv")
+            quantile_df = _read_csv_if_exists(output_dir / "mc_timeseries_quantiles.csv")
+            network_df_mc = _read_csv_if_exists(output_dir / "mc_network_scaling_timeseries.csv")
 
         if summary_df.empty:
             st.info("No Monte Carlo output found at the selected output directory yet.")
@@ -985,11 +1146,15 @@ with tab_monte_carlo:
             latest_summary = summary_df.copy()
             if mc_scenario != "all" and "scenario" in latest_summary:
                 latest_summary = latest_summary[latest_summary["scenario"] == mc_scenario]
-            st.dataframe(_format_table_numbers(latest_summary), use_container_width=True)
+            st.dataframe(_format_table_numbers(latest_summary), width="stretch")
 
             if not failure_df.empty:
-                st.subheader("Failure Summary")
-                st.dataframe(_format_table_numbers(failure_df), use_container_width=True)
+                st.subheader(
+                    "Safety / Diagnostic Rows"
+                    if mc_scenario == "bond_issuer_frontier"
+                    else "Failure Summary"
+                )
+                st.dataframe(_format_table_numbers(failure_df), width="stretch")
 
             selected_coupon = None
             selected_term = None
@@ -1041,7 +1206,7 @@ with tab_monte_carlo:
 
             if not network_df_mc.empty:
                 st.subheader("Raw Network Scaling Rows")
-                st.dataframe(_format_table_numbers(network_df_mc.tail(50)), use_container_width=True)
+                st.dataframe(_format_table_numbers(network_df_mc.tail(50)), width="stretch")
 
 with tab_network_controls:
     right = st.container()
@@ -1441,7 +1606,7 @@ with tab_network_controls:
 
     if st.session_state.get("batch_results"):
         st.subheader("Batch Results")
-        st.dataframe(pd.DataFrame(st.session_state.batch_results), use_container_width=True)
+        st.dataframe(pd.DataFrame(st.session_state.batch_results), width="stretch")
 
 with tab_noam_controls:
     right = st.container()
@@ -2304,7 +2469,7 @@ with tab2:
             cols.remove("vouchers")
             cols.insert(cols.index("stable") + 1, "vouchers")
             cur = cur[cols]
-        st.dataframe(_format_table_numbers(cur), use_container_width=True)
+        st.dataframe(_format_table_numbers(cur), width="stretch")
 
         active_pools = [p for p in engine.pools.values() if not p.policy.system_pool]
         stable_total = sum(p.vault.get(engine.cfg.stable_symbol) for p in active_pools)
@@ -2341,14 +2506,14 @@ with tab2:
         if not inv.empty:
             inv = inv.sort_values("amount", ascending=False)
         st.write("**Inventory**")
-        st.dataframe(inv, use_container_width=True)
+        st.dataframe(inv, width="stretch")
 
         lst = pd.DataFrame([
             {"asset": a, "listed": pol.enabled, "value": p.values.get_value(a)}
             for a, pol in p.registry.listings.items()
         ])
         st.write("**Listings (wants)**")
-        st.dataframe(lst, use_container_width=True)
+        st.dataframe(lst, width="stretch")
 
         details = _pool_tooltips(engine, [sel]).get(sel, "")
         st.text_area("Pool details (copyable)", details, height=300)
@@ -2364,7 +2529,7 @@ with tab3:
         df = df.sort_values(["tick", "_order"], ascending=False).drop(columns="_order")
         if "meta" in df.columns:
             df["meta"] = df["meta"].apply(_format_event_meta)
-        st.dataframe(df, use_container_width=True)
+        st.dataframe(df, width="stretch")
 
 with tab4:
     st.subheader("Swap Graph")

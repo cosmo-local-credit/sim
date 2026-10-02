@@ -1,0 +1,106 @@
+{
+  "schema_version": "clc.mobile-web-audit.v1",
+  "as_of": "2026-09-27",
+  "status": "pass",
+  "application": "standalone Streamlit website",
+  "browser": {
+    "name": "Google Chrome",
+    "version": "151.0.7922.108",
+    "mode": "headless new",
+    "emulation": "Chrome DevTools Protocol Emulation.setDeviceMetricsOverride with deviceScaleFactor=1 and mobile=true"
+  },
+  "server": {
+    "command": "uv run --frozen streamlit run app.py --server.port 8503 --server.address 127.0.0.1 --server.headless true",
+    "binding": "127.0.0.1:8503"
+  },
+  "acceptance": {
+    "no_page_level_horizontal_overflow": true,
+    "primary_phone_controls_minimum_css_pixels": 44,
+    "tabs_use_contained_horizontal_scrolling": true,
+    "dataframes_use_contained_horizontal_scrolling": true,
+    "charts_fit_content_width": true,
+    "swap_graph_uses_contained_horizontal_scrolling": true,
+    "sidebar_controls_usable_on_phone": true
+  },
+  "viewports": [
+    {
+      "width": 360,
+      "height": 800,
+      "document_client_width": 360,
+      "document_scroll_width": 360,
+      "body_scroll_width": 360,
+      "main_scroll_width": 360,
+      "title_font_size_css_px": 32,
+      "number_input_height_css_px": 44,
+      "number_stepper_width_css_px": 44,
+      "number_stepper_height_css_px": 44,
+      "action_button_height_css_px": 44,
+      "tab_list_client_width": 328,
+      "tab_list_scroll_width": 1103,
+      "tab_list_overflow_x": "auto"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "document_client_width": 390,
+      "document_scroll_width": 390,
+      "body_scroll_width": 390,
+      "main_scroll_width": 390,
+      "title_font_size_css_px": 32,
+      "number_input_height_css_px": 44,
+      "number_stepper_width_css_px": 44,
+      "number_stepper_height_css_px": 44,
+      "action_button_height_css_px": 44,
+      "tab_list_client_width": 358,
+      "tab_list_scroll_width": 1103,
+      "tab_list_overflow_x": "auto"
+    },
+    {
+      "width": 430,
+      "height": 932,
+      "document_client_width": 430,
+      "document_scroll_width": 430,
+      "body_scroll_width": 430,
+      "main_scroll_width": 430,
+      "title_font_size_css_px": 32,
+      "number_input_height_css_px": 44,
+      "number_stepper_width_css_px": 44,
+      "number_stepper_height_css_px": 44,
+      "action_button_height_css_px": 44,
+      "tab_list_client_width": 398,
+      "tab_list_scroll_width": 1103,
+      "tab_list_overflow_x": "auto"
+    }
+  ],
+  "workflow_checks": {
+    "network_overview_360": {
+      "chart_width_css_px": 328,
+      "chart_client_width_css_px": 328,
+      "page_scroll_width_css_px": 360
+    },
+    "pools_360": {
+      "dataframe_width_css_px": 328,
+      "dataframe_scroll_width_css_px": 337,
+      "page_scroll_width_css_px": 360
+    },
+    "swap_graph_360_after_bounded_25_tick_ui_smoke": {
+      "scroll_surface_width_css_px": 318,
+      "scroll_surface_scroll_width_css_px": 1100,
+      "scroll_surface_overflow_x": "auto",
+      "svg_width_css_px": 1100,
+      "page_scroll_width_css_px": 360
+    },
+    "open_sidebar_360": {
+      "sidebar_width_css_px": 300,
+      "action_button_height_css_px": 44,
+      "number_input_height_css_px": 44,
+      "page_scroll_width_css_px": 360
+    },
+    "desktop_regression_1440x1000": {
+      "document_client_width": 1440,
+      "document_scroll_width": 1440,
+      "title_font_size_css_px": 44
+    }
+  },
+  "evidence_boundary": "This is a local browser-layout and interaction smoke. It does not establish production readiness, authentication, rate limiting, job isolation, cancellation, persistence, or operational policy."
+}

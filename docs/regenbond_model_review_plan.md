@@ -16,18 +16,22 @@ latest validation and frontier artifacts.
   can start or receive routes, but routing and NOAM clearing may traverse only
   open lender pools. A producer voucher can be accepted in multiple lender
   pools according to the exported overlap calibration.
-- The current full no-bond Sarafu engine-validation gate passes after the
-  2026-05-25 cohort, private-wallet routing, route-motif accounting, and
-  stable-to-voucher purchase calibration updates: 100 runs, 260 weekly ticks,
-  32 binding pass rows, zero review rows, zero failures, and 22 non-binding
-  diagnostic rows.
+- The canonical full no-bond validation status is `stale`, not pass. The
+  tracked historical summary reports 100 runs, 260 weekly ticks, 32 binding
+  pass rows, zero review rows, zero failures, and 26 non-binding diagnostic
+  rows; this document previously claimed 22 diagnostics. Neither claim has the
+  model/dirty-state, lock, calibration, resolved-config, seed-set, schema, and
+  artifact provenance required for a current validation result. The retained
+  summary is `historical_unverified`; see
+  `docs/provenance/validation_status.json`.
 - The current bond-issuer frontier deploys 100% of gross bond principal as
   stable liquidity into eligible lender pools rather than withholding an
   initial reserve-waterfall split.
 - The current safety gate separates capped scheduled-payment coverage from
   gross and available service-cash headroom. Smoke frontier outputs are quick
-  structural checks; the larger pilot/publication grids remain the
-  paper-facing frontier evidence.
+  structural checks; larger pilot/publication grids are only candidate
+  paper-facing evidence after the canonical validation and provenance gates
+  pass.
 - The latest revision adds bounded productive-capacity feedback: frontier
   producer borrowing can create additional voucher deposits and voucher-source
   activity, but only through aggregate calibration shares and growth caps, and
@@ -47,14 +51,16 @@ latest validation and frontier artifacts.
   zero, voucher circulation was preserved, and the `1.25x` available
   service-cash threshold was reported separately as issuer operating/risk
   headroom.
-- The current `frontier-pilot` target is the focused current-scale grid:
+- `bond-issuer-frontier-focused-pilot-v1` is the focused current-scale grid:
   principal ratios `0.05,0.10,0.15,0.20,0.25`; coupon targets
   `0,0.02,0.04,0.06,0.08,0.10`; fee-service share `1.0`; frontier mode
   `grid`; refinement rounds `0`.
-- The paper-facing next step is `frontier-publication`, the 100-run expansion
-  of the same mechanism at current scale only: 13 coupon targets from `0%`
+- `bond-issuer-frontier-expanded-grid-v1` is the planned 100-run expansion of
+  the same mechanism at current scale only: 13 coupon targets from `0%`
   through `12%`, 10 positive principal ratios from `0.05` through `0.50`, and
-  one matched no-bond baseline.
+  one matched no-bond baseline. It is not the frozen historical v2 grid. No
+  profile is paper-canonical until the current validation and review gates
+  pass with complete provenance.
 - Existing model changes should be judged against the paper's non-extraction frame: issuer responsibility must remain explicit, and local pools must not become hidden guarantors.
 
 ## Calibration-First Revision

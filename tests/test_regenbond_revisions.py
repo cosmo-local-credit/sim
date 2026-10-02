@@ -774,7 +774,7 @@ class RegenBondRevisionTests(unittest.TestCase):
     def test_frontier_validation_gate_uses_sim_local_summary_fallback(self):
         with tempfile.TemporaryDirectory() as tmp:
             output_dir = Path(tmp) / "frontier_output"
-            self.assertEqual(frontier_validation_gate_status(output_dir), "pass")
+            self.assertEqual(frontier_validation_gate_status(output_dir), "stale")
 
             sibling_validation = output_dir.parent / "engine_validation"
             sibling_validation.mkdir()

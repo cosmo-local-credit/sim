@@ -1,0 +1,42 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          enable-cache: true
+          cache-python: true
+          version: "0.12.19"
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Compile Python sources
+        run: uv run --frozen python -m compileall -q app.py sim scripts
+
+      - name: Run unit and website smoke tests
+        run: uv run --frozen python -m unittest discover -s tests -v
+
+      - name: Build the simulator package
+        run: uv build --no-build-isolation
+
+      - name: Build the standalone website image
+        run: docker build --tag clc-sim:ci .
+
+      - name: Check patch whitespace
+        run: git diff --check
