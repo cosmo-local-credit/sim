@@ -53,6 +53,14 @@ Three documentation/evidence conflicts are blockers, not facts to average:
    current-facing documentation default to validation/frontier workflows.
    Current and legacy behavior must be explicit and tested.
 
+## Documentation clarification — 19 December 2026
+
+- [x] Distinguish the simulator's rolling-window cap-in profile from the
+  production balance-based incoming-swap credit limit in the README. Record
+  pinned App/Core/Protocol references and the need to disclose direct-transfer
+  assumptions when interpreting results. Documentation-only correction:
+  no engine, calibration, result, test, schema, or deployment changed.
+
 ## Execution order
 
 Complete Phase 0 first. Next establish an explicitly experimental v0 facade

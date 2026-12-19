@@ -40,6 +40,31 @@ Time model: **1 tick = 1 week** (4 ticks = 1 month). Many rates are defined "per
 
 ---
 
+## Production and simulation limits
+
+This repository describes research and simulation profiles, not a specification
+of every feature deployed in the CLC App. Its rolling-window cap-in controls
+(`swap_limits_enabled`, `default_window_len`) model incoming volume over time.
+They are different from Protocol v1.1.0's balance-based incoming-swap credit
+limit. The production source audit uses Protocol
+`ce090fd3d5a7493c726fb939da39af15ef1c9d7c`, App
+`a0d24a870cd16dd1f2601453fe503baa1e98d57d`, and Core
+`3544fcbcc44211633e24d60510994beca9afbdac`.
+
+With a configured production limiter, the Pool's current token balance plus
+requested checked input must stay within the threshold. Ordinary token sends
+can raise holdings above it. At or above the threshold, no more of that token
+can be swapped in until sufficient headroom returns; eligible output swaps can
+still reduce the balance. The current App **Deposit** action opens ordinary
+**Send**, rather than the retained checked contract `deposit()` method.
+
+A modeled cap is not evidence of an absolute production holding limit. When
+interpreting a run, state whether that profile models direct transfers and
+above-threshold receipts; do not assume their omission makes them impossible
+on-chain. This clarification changes no model rules, calibration, frozen
+results, or validation status. Current implementation details belong in
+[CLC Developer Docs](https://software.cosmolocal.credit/contracts/pools#credit-limits-and-direct-contributions).
+
 ## Running the app
 
 ```bash
@@ -427,6 +452,9 @@ terminal and Streamlit outputs match when the displayed command is identical.
     input is **sCLC**.
 
 ### Swap rules and limits
+
+The following are simulation-profile rules. See [Production and simulation limits](#production-and-simulation-limits) for the deployed credit-limit distinction.
+
 - **All pools list USD**; each listing has a cap-in per rolling window (`default_window_len`).
 - **Cap-in limits** apply only if `swap_limits_enabled=True`.
 - **Stable cap-in** uses role-specific caps (`lender_stable_cap_in`, `producer_stable_cap_in`, else `default_cap_in`).
